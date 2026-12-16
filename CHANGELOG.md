@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Show the unread total on the Host sidebar Mail icon; the panel pushes changes immediately and the Host polls a 45-second cached endpoint every 60 seconds.
+
 ## 0.1.1
 
 - Open messages in a full-width reader on narrow screens, with a back button; below 1024 px the list and reader switch views instead of hiding the reader.

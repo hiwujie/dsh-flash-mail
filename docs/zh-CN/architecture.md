@@ -56,6 +56,8 @@ CLI 需要在宿主进程之外读取同一账号，所以文件是便携的落�
 
 宿主把 `public/index.html` 装进 iframe。`lib/client.js` 把当前主题与语言放进查询参数，之后通过 `postMessage` 转发变化。面板所有可见文案来自 `public/i18n.js`，语言切换时重绘动态区域。
 
+宿主侧栏图标每 60 秒轮询 `/api/unread`，服务端缓存 45 秒；读信或删除会使缓存失效。面板在读写后还会通过 `postMessage` 把当前未读数回推给宿主，侧栏角标不必等下一次轮询。
+
 正文净化后再进 DOM：脚本、样式、SVG/MathML、表单、媒体、事件属性、表现型颜色、`class`、`id`、`srcset` 与 `javascript:` 链接都会被移除。链接以 `noopener noreferrer` 在新标签打开。外链图片保留；加载失败或 12 秒超时后替换成一行说明。
 
 删除确认与插入链接都走 `openDialog()`——面板自绘的模态框，不使用原生 `confirm()` / `prompt()`。

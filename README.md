@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.1.1 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.1.2 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Exchange mailbox panel: folders, message list and reader" width="960">
 
@@ -26,6 +26,7 @@ Pure Node: NTLMv2 (`lib/ntlm.js` + `lib/md4.js`) and SOAP (`lib/ews.js`) are imp
 - **Server-side search and filters**: subject/sender search plus unread and attachment filters run on Exchange, not in the browser.
 - **A readable reader**: scripts, styles, SVG/MathML and presentational colors are stripped, then the body is typeset by the panel for light and dark themes. Inline `cid:` images resolve through the authenticated attachment route; remote images load automatically; broken images degrade to a short placeholder.
 - **Unread badge**: exact server count; opening a message decrements it immediately and reconciles two seconds later.
+- **Sidebar unread badge**: the Mail icon in the Host sidebar shows the total; it updates immediately after read/delete and reconciles with Exchange every 60 seconds (the Host caches the count for 45 seconds).
 - **Compose**: plain text or HTML (bold, italic, underline, list, link), CC, saved to Sent on send.
 - **Attachments**: one click downloads with a live percentage and a saved state; retry on failure.
 - **Delete**: a normal delete moves to Deleted Items, deleting from there is permanent. Both use an in-app confirmation dialog.
@@ -154,6 +155,7 @@ All routes live on the Host port under `/dsh-exchange-mail`. Paths under `/api/`
 | `POST /dsh-exchange-mail/api/setup/save` | Save and verify an account |
 | `POST /dsh-exchange-mail/api/setup/reset` | Remove the stored account and attachment cache |
 | `GET /dsh-exchange-mail/api/status` | Connection state and inbox counters |
+| `GET /dsh-exchange-mail/api/unread?refresh=1` | Sidebar unread count; cached 45 seconds, `refresh=1` forces EWS |
 | `GET /dsh-exchange-mail/api/messages?folder=&offset=&limit=&q=&filter=` | List messages |
 | `GET /dsh-exchange-mail/api/message?id=` | Read one message |
 | `POST /dsh-exchange-mail/api/read` | `{ id, read }` |

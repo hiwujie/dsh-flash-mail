@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.1.1 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.1.2 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="Exchange 邮箱面板：文件夹、邮件列表与阅读区" width="960">
 
@@ -26,6 +26,7 @@
 - **服务端搜索与筛选**：主题 / 发件人搜索、未读与带附件筛选都在 Exchange 侧完成，不在浏览器里过滤。
 - **可读的阅读区**：先移除脚本、样式、SVG/MathML 与表现型颜色，再由面板统一排版，明暗主题都可读。`cid:` 内嵌图片走认证后的附件接口，外链图片自动加载，失效图片降级成一行说明。
 - **未读角标**：服务端精确数字；读信后本地立即减 1，两秒后与服务端核对。
+- **侧栏未读角标**：宿主侧栏的「邮件」图标上显示未读总数；读信或删除后立即同步，其余时间每 60 秒与服务端对齐（宿主侧缓存 45 秒）。
 - **写信**：纯文本或 HTML（加粗、斜体、下划线、列表、链接），支持抄送，发送后保存到「已发送」。
 - **附件**：点击下载，带实时百分比与「已保存」状态，失败可重试。
 - **删除**：普通删除进「已删除」，在「已删除」里再删是彻底删除，两种都使用应用内确认弹窗。
@@ -154,6 +155,7 @@ node scripts/mail.mjs delete --id <邮件ID> [--hard]
 | `POST /dsh-exchange-mail/api/setup/save` | 保存并验证账号 |
 | `POST /dsh-exchange-mail/api/setup/reset` | 删除账号配置与附件缓存 |
 | `GET /dsh-exchange-mail/api/status` | 连接状态与收件箱计数 |
+| `GET /dsh-exchange-mail/api/unread?refresh=1` | 侧栏未读数；缓存 45 秒，`refresh=1` 强制回源 |
 | `GET /dsh-exchange-mail/api/messages?folder=&offset=&limit=&q=&filter=` | 列出邮件 |
 | `GET /dsh-exchange-mail/api/message?id=` | 读一封邮件 |
 | `POST /dsh-exchange-mail/api/read` | `{ id, read }` |

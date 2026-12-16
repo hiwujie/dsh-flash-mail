@@ -22,6 +22,7 @@ The same account can be created from the CLI with `mail.mjs setup --password-std
 - **Compose**: plain text or HTML (bold, italic, underline, list, link), CC, and a copy saved to Sent.
 - **Delete**: moves the message to Deleted Items; deleting from that folder is permanent. Both use the panel's own confirmation dialog.
 - **Unread badge**: exact server count; opening a message decrements it immediately and reconciles two seconds later.
+- **Sidebar badge**: the Mail icon in the Host sidebar shows the unread total; it updates from the panel after read/delete and polls every 60 seconds through a 45-second Host cache.
 - **Bilingual**: the sidebar label and the whole panel follow the Host language (Chinese / English).
 - **Mobile**: below 1024 px the list and reader become two views; selecting a message opens a full-width reader with a back button.
 

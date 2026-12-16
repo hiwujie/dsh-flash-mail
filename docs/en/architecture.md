@@ -56,6 +56,8 @@ The CLI has to read the same account without the Host process, so a file is the 
 
 The Host mounts `public/index.html` in an iframe. `lib/client.js` passes the current theme and language as query parameters, then forwards changes with `postMessage`. The panel uses `public/i18n.js` for all visible text and re-renders dynamic sections when the language changes.
 
+The Host sidebar icon polls `/api/unread` every 60 seconds through a 45-second server cache; reading or deleting invalidates that cache. The panel also posts its immediate unread count to the Host after read/delete, so the sidebar badge does not wait for the next poll.
+
 Message bodies are rendered into the panel DOM after sanitizing: scripts, styles, SVG/MathML, forms, media, event attributes, presentational colors, `class`, `id`, `srcset` and `javascript:` links are removed. Links open in a new tab with `noopener noreferrer`. Remote images are kept; broken images become a short placeholder after an error or a 12-second timeout.
 
 Destructive actions and the link prompt use `openDialog()`, an in-app modal built on the panel's own markup. Native `confirm()` / `prompt()` are not used.

@@ -79,6 +79,15 @@ test('setup reports an unconfigured account', async () => {
   assert.equal(payload.account.source, 'none');
 });
 
+test('the sidebar unread endpoint stays 200 and says not-configured', async () => {
+  const response = await call('GET', '/dsh-exchange-mail/api/unread');
+  assert.equal(response.statusCode, 200);
+  const payload = JSON.parse(response.body);
+  assert.equal(payload.connected, false);
+  assert.equal(payload.unreadCount, 0);
+  assert.equal(payload.reason, 'not-configured');
+});
+
 test('status stays 200 and says not-configured', async () => {
   const response = await call('GET', '/dsh-exchange-mail/api/status');
   assert.equal(response.statusCode, 200);

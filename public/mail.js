@@ -267,12 +267,27 @@
     } else {
       $('#account-line').textContent = t('app.connectionFailed', { email });
     }
-    state.unread = Number(safe.unreadCount || 0);
+    if (safe.connected || !state.account.configured) state.unread = Number(safe.unreadCount || 0);
     $('#account-state').textContent = state.connected ? t('folders.connected') : t('folders.disconnected');
     $('#account-state-row').classList.toggle('off', !state.connected);
     renderUnreadBadge();
     $('#env-user').textContent = email || t('folders.notConfigured');
     $('#sync-time').textContent = safe.syncedAt ? formatTime(safe.syncedAt) : '—';
+  }
+
+  // The sidebar badge lives in the Host page; forward the shared count so it
+  // updates immediately after reading, deleting or opening the panel.
+  function notifyHostUnread() {
+    try {
+      if (window.parent !== window) {
+        window.parent.postMessage(
+          { source: 'dsh-exchange-mail-panel', type: 'unread', count: Math.max(0, Number(state.unread || 0)) },
+          location.origin,
+        );
+      }
+    } catch {
+      // A cross-origin parent is not the Host panel; the local badge still works.
+    }
   }
 
   function renderUnreadBadge() {
@@ -281,6 +296,7 @@
     badge.hidden = unread <= 0;
     badge.textContent = unread.toLocaleString(locale());
     badge.title = t('list.unreadTitle', { count: unread });
+    notifyHostUnread();
   }
 
   // Decrement locally for instant feedback, then reconcile with the server so
@@ -745,8 +761,13 @@
     try {
       if (!demo) await api('delete', { method: 'POST', body: JSON.stringify({ id: message.id, hard }) });
       else await new Promise((resolve) => setTimeout(resolve, 300));
+      const removed = state.items.find((item) => item.id === message.id);
       state.items = state.items.filter((item) => item.id !== message.id);
       state.total = Math.max(0, state.total - 1);
+      if (removed && !removed.isRead) {
+        state.unread = Math.max(0, Number(state.unread || 0) - 1);
+        renderUnreadBadge();
+      }
       state.selectedId = '';
       state.message = null;
       showList();
@@ -1369,6 +1390,7 @@
       state.items = [];
       state.total = 0;
       state.unread = 0;
+      renderUnreadBadge();
       state.message = null;
       showSetup({});
       toast(t('setup.cleared'));
