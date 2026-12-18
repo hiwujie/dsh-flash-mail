@@ -167,7 +167,7 @@ const walk = (entry) => {
   for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)) {
     const domain = match[1].toLowerCase();
     if (ALLOWED_EMAIL_DOMAINS.has(domain)) continue;
-    if (entry.startsWith('test/') && TEST_PROVIDER_DOMAINS.has(domain)) continue;
+    if (entry.replace(/\\/g, '/').startsWith('test/') && TEST_PROVIDER_DOMAINS.has(domain)) continue;
     fail(`${entry} contains a non-placeholder email address`);
   }
 };
