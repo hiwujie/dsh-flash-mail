@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.2.1 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.2 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 
@@ -37,6 +37,7 @@
 - **中英双语**：面板跟随宿主语言；CLI 跟随 `--lang` 或 `LANG`。
 - **主题与移动端**：跟随宿主明暗主题；窄屏下列表与阅读区切换显示。
 - **不重复加载页面**：在 DSH 各面板之间切换时邮箱页面保持加载；切回来仍保留账号、文件夹、搜索、选中邮件、滚动位置和未写完的邮件。
+- **列表打开更快**：列表按账号在内存中缓存（30 秒新鲜，之后最多 5 分钟先返回旧数据再后台刷新）；IMAP 连接按账号复用，不再每次查询状态或列表都重新建连、认证。刷新按钮会跳过缓存。
 - **Star 快捷入口**：顶栏五角星打开一句简短说明，确认后跳转 GitHub 项目主页。
 
 ## 环境要求

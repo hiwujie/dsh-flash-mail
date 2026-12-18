@@ -49,6 +49,8 @@ NTLM 认证的是 TCP/TLS 连接，因此 EWS 客户端固定单 socket keep-ali
 - 邮件 ID 编码 `{accountId, folder, uid, uidValidity}`；账号不匹配或 UIDVALIDITY 变化时拒绝操作。
 - 完整邮件上限 50 MB，由 `mailparser` 解析 MIME；附件在内存缓存十分钟（总量 32 MB，按账号隔离）。
 - SMTP 支持纯文本或 HTML 与抄送。插件不手工 APPEND「已发送」，因为 Gmail 等会自动保存，重复写入反而更糟。
+- 每个账号复用一条已认证 IMAP 连接五分钟；同一账号的操作串行执行。空闲计时器会登出连接，只读操作在 socket 掉线后重试一次。配置变更、插件卸载和 CLI 退出时会调用 `closeConnections()`。
+- 接口按账号缓存列表页 30 秒；之后最多五分钟内先返回旧列表并在后台刷新。已读状态会就地更新缓存；删除、发信、配置变更和 `refresh=1` 会使缓存失效或跳过缓存。
 
 ## HTTP 边界
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Cache message list pages per account: fresh for 30 seconds, then stale-while-revalidate for up to five minutes. Read state is patched in the cache; delete, send, setup changes and manual refresh invalidate or bypass it.
+- Reuse one authenticated IMAP connection per account for five minutes instead of opening a fresh TLS/auth session for every status, list or read request. Operations are serialized per account; idle connections log out, and read-only operations retry once after a dropped socket.
+
 ## 0.2.1
 
 - Keep the mailbox iframe mounted in the always-present `shell.bottom` slot, so switching sidebar panels no longer reloads the page. Account, folder, search, selected message, scroll position and an open composer are preserved.

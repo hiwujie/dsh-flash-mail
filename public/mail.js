@@ -446,7 +446,7 @@
     renderFoot();
   }
 
-  async function loadList({ reset = true } = {}) {
+  async function loadList({ reset = true, force = false } = {}) {
     if (reset) {
       state.listEpoch += 1;
       state.loading = true;
@@ -478,6 +478,7 @@
           offset: String(before),
           limit: String(PAGE_SIZE),
         });
+        if (force) query.set('refresh', '1');
         const result = await api(`messages?${query}`);
         if (listEpoch !== state.listEpoch) return false;
         state.items = state.items.concat(result.items || []);
@@ -1098,7 +1099,7 @@
         showSetup(setup.account || {}, { mode: setup.account?.id ? 'edit' : 'add' });
         return;
       }
-      const ok = await reloadMailbox();
+      const ok = await reloadMailbox({ force: true });
       if (switched) toast(t('toast.switched', { email: setup.account?.email || '' }));
       else if (ok) toast(t('toast.synced'));
     } catch (error) {
@@ -1137,7 +1138,7 @@
     }
   }
 
-  async function reloadMailbox() {
+  async function reloadMailbox({ force = false } = {}) {
     const seq = ++state.reloadSeq;
     const epoch = state.epoch;
     const result = await loadStatus();
@@ -1147,7 +1148,7 @@
       setListError(result.error);
       return false;
     }
-    return await loadList();
+    return await loadList({ force });
   }
 
   function setListError(error) {

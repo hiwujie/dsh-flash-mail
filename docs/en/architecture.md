@@ -49,6 +49,8 @@ NTLM authenticates a TCP/TLS connection, so the EWS client pins one keep-alive s
 - Message ids encode `{accountId, folder, uid, uidValidity}`; operations reject a different account or a changed UIDVALIDITY.
 - Full messages are limited to 50 MB; `mailparser` parses MIME. Attachments are cached in memory for ten minutes (32 MB cap, keyed by account).
 - SMTP sends plain text or HTML with CC. The plugin does not append a Sent copy, because Gmail and others save automatically and a duplicate is worse than letting the provider decide.
+- One authenticated IMAP client is pooled per account for five minutes; operations on that account are serialized. The idle timer logs the client out, and read-only operations retry once after a dropped socket. `closeConnections()` runs on setup changes, plugin teardown and CLI exit.
+- The API caches list pages per account for 30 seconds, then serves a stale page while refreshing in the background for up to five minutes. Reads patch the cached summary; delete, send, setup changes and `refresh=1` invalidate or bypass it.
 
 ## HTTP surface
 

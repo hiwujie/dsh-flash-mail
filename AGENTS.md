@@ -14,6 +14,7 @@
 - New source files start with `SPDX-License-Identifier: AGPL-3.0-only` and `Copyright (C) 2026 Martin`.
 - The panel is framework-free and same-origin. Keep it that way; do not add a client build step.
 - The iframe must stay mounted in `shell.bottom` and be positioned from the `main` placeholder geometry. Do not move it back into `main`: the keyed main slot unmounts it on every sidebar switch and reloads the mailbox.
+- IMAP clients are pooled per account in `lib/imap.js`; teardown must call `closeConnections()`. Message list pages are cached inside the API handler with explicit invalidation/force-refresh paths; do not make the cache persist across account/config changes.
 
 ## Security rules
 

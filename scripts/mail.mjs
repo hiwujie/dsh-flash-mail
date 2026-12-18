@@ -387,4 +387,6 @@ main().catch((error) => {
     process.stderr.write(`${cliText(active.lang, 'error.prefix', { code, message })}\n`);
   }
   process.exitCode = 1;
+}).finally(async () => {
+  await mail.closeConnections?.().catch(() => {});
 });
