@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.5
+
+- Persist list pages and parsed message bodies to an encrypted on-disk cache (`~/.dsh-exchange-mail/cache`) so a DSH restart keeps the hot cache. Records are gzip-compressed and AES-256-GCM encrypted with a local `cache.key` (0600); cache files are 0600 and directories 0700.
+- Bodies remain cached for 30 days and lists for five minutes; per-account cache is capped at 128 MB (8 MB per message). Read state is patched, and delete/setup changes evict the disk entries.
+
 ## 0.2.4
 
 - Cache rendered message bodies for 30 minutes (in-memory, 32 MB cap) so re-opening a message is instant. Marking read patches the cache; delete and account setup changes evict it.

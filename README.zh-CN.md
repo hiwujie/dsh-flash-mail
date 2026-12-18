@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.2.4 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.5 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 
@@ -37,7 +37,7 @@
 - **中英双语**：面板跟随宿主语言；CLI 跟随 `--lang` 或 `LANG`。
 - **主题与移动端**：跟随宿主明暗主题；窄屏下列表与阅读区切换显示。
 - **不重复加载页面**：在 DSH 各面板之间切换时邮箱页面保持加载；切回来仍保留账号、文件夹、搜索、选中邮件、滚动位置和未写完的邮件。
-- **列表和正文打开更快**：列表按账号在内存中缓存（30 秒新鲜，之后最多 5 分钟先返回旧数据再后台刷新）；邮件正文解析结果缓存 30 分钟；IMAP 连接按账号复用，不再每次查询状态、列表或读信都重新建连、认证。刷新按钮会跳过列表缓存。
+- **列表和正文打开更快**：列表与正文解析结果同时缓存在内存和 `~/.dsh-exchange-mail/cache` 的加密磁盘缓存中，DSH 重启后热缓存仍在。IMAP 连接按账号复用，不再每次查询状态、列表或读信都重新建连、认证。刷新按钮会跳过列表缓存。
 - **Star 快捷入口**：顶栏五角星打开一句简短说明，确认后跳转 GitHub 项目主页。
 
 ## 环境要求
@@ -204,6 +204,7 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 - 正文先净化再渲染：脚本、样式、SVG/MathML、表单、媒体、事件属性、表现型颜色、`class`、`id`、`srcset` 与 `javascript:` 链接都会被移除；链接以 `noopener noreferrer` 打开。
 - 正文外链图片会自动加载，可能构成跟踪像素。
 - 附件与内嵌图片在内存里缓存十分钟（总量 32 MB），按账号隔离。
+- 磁盘缓存使用 gzip 压缩 + AES-256-GCM 加密；`cache.key` 与缓存文件为 `0600`，目录为 `0700`。随机密钥与缓存放在同一目录，主要用于避免磁盘文件被直接读取，不能防御已经能读取你主目录的攻击者。删除 `~/.dsh-exchange-mail/cache` 即可清空；修改配置也会自动清空。
 - 邮件 ID 绑定账号（EWS 包装与 IMAP UIDVALIDITY），一个邮箱的 ID 不能在另一个邮箱重放。
 - 无遥测。
 
@@ -214,6 +215,7 @@ lib/
   index.js       宿主入口：路由、登录检查、Agent 提示、shell 环境
   api.js         HTTP 层：面板资源、账号/设置/邮件接口、未读缓存
   config.js      多账号存储、旧配置迁移、EXCHANGE_MAIL_* 覆盖
+  cache.js       加密、容量受限的列表与正文磁盘缓存
   providers.js   服务商预设（Exchange EWS + IMAP/SMTP 服务商）
   mail.js        统一分发：按账号类型走 EWS 或 IMAP/SMTP
   ews.js         EWS SOAP 调用与 NTLM 握手

@@ -26,7 +26,7 @@ A legacy single-Exchange config is migrated into the account list automatically 
 - **Unread badge**: active-account inbox count in the Host sidebar; the panel pushes changes after read/delete and the Host polls a 45-second cached endpoint every 60 seconds.
 - **Bilingual and responsive**: follows the Host language and theme; narrow screens switch between list and reader with a back button.
 - **Stays loaded**: moving to another DSH panel hides the mailbox instead of destroying it; returning keeps the account, folder, search, selected message, scroll position and an open composer.
-- **Fast reopening**: list pages are cached in the Host, full message bodies stay cached for 30 minutes, and an IMAP account keeps one authenticated connection while it is in use. Manual refresh still fetches a fresh list. Idle sockets log out cleanly, and asynchronous socket errors are swallowed and dropped instead of terminating the Host.
+- **Fast reopening**: list pages and full message bodies are cached in memory and in an encrypted on-disk cache (lists for five minutes, bodies for 30 days); a DSH restart keeps the hot cache. An IMAP account keeps one authenticated connection while it is in use. Manual refresh still fetches a fresh list. Idle sockets log out cleanly, and asynchronous socket errors are swallowed and dropped instead of terminating the Host.
 
 ## Agent CLI
 
@@ -51,7 +51,7 @@ For headless Exchange use, `EXCHANGE_MAIL_ENDPOINT`, `EXCHANGE_MAIL_USERNAME`, `
 - `/dsh-exchange-mail/api/*` requires the Host session. Exchange is HTTPS-only; IMAP/SMTP require TLS/STARTTLS. `insecureTls` only skips certificate verification.
 - Message HTML is sanitized before rendering; scripts, styles, SVG/MathML, forms, event attributes and `javascript:` links are removed.
 - Remote images can be tracking pixels.
-- Attachments are cached in process memory for ten minutes, 32 MB total, keyed by account.
+- Attachments are cached in process memory for ten minutes, 32 MB total, keyed by account. Lists and bodies are also written to `~/.dsh-exchange-mail/cache`, encrypted with AES-256-GCM and gzip; files and the local key are 0600, directories 0700. Delete that directory to clear the cache.
 - No OAuth2 / Modern Auth, no calendar/shared mailboxes, no cross-account aggregation.
 - Drafts are read-only; outgoing attachments are not supported; search covers subject and sender only.
 - IMAP attachment filtering reads BODYSTRUCTURE and can be slow on huge mailboxes.

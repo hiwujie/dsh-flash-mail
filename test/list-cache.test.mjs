@@ -28,9 +28,9 @@ const fakeMail = {
       folder: 'inbox',
     };
   },
-  async getMessage() {
+  async getMessage(_account, id) {
     messageCalls += 1;
-    return { id: 'msg-1', subject: 'Hello', bodyType: 'TEXT', body: 'Body', isRead: readState, attachments: [], inlineImages: 0 };
+    return { id, subject: 'Hello', bodyType: 'TEXT', body: 'Body', isRead: readState, attachments: [], inlineImages: 0 };
   },
   async markRead(_account, _id, read) {
     readState = read;
@@ -108,4 +108,25 @@ test('message bodies are cached and read/delete update or evict them', async () 
   await call('POST', '/dsh-exchange-mail/api/delete', { id: 'msg-1' });
   await call('GET', '/dsh-exchange-mail/api/message?id=msg-1');
   assert.equal(messageCalls, 2, 'delete evicts the cached body');
+});
+
+
+test('list and message caches survive a fresh API handler', async () => {
+  listCalls = 0;
+  messageCalls = 0;
+  await call('GET', '/dsh-exchange-mail/api/messages?limit=7');
+  await call('GET', '/dsh-exchange-mail/api/message?id=msg-disk');
+  assert.equal(listCalls, 1);
+  assert.equal(messageCalls, 1);
+
+  const fresh = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
+  const listResponse = fakeResponse();
+  await fresh(fakeRequest('GET', '/dsh-exchange-mail/api/messages?limit=7'), listResponse);
+  assert.equal(listResponse.statusCode, 200);
+  assert.equal(listCalls, 1, 'a new handler must recover the list from disk');
+
+  const messageResponse = fakeResponse();
+  await fresh(fakeRequest('GET', '/dsh-exchange-mail/api/message?id=msg-disk'), messageResponse);
+  assert.equal(messageResponse.statusCode, 200);
+  assert.equal(messageCalls, 1, 'a new handler must recover the body from disk');
 });

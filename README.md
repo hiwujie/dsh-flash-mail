@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.4 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.5 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 
@@ -37,7 +37,7 @@ The package name is kept as `dsh-exchange-mail` for compatibility with existing 
 - **Bilingual**: the panel follows the Host language; the CLI follows `--lang` or `LANG`.
 - **Theme and mobile**: follows the Host light/dark theme; narrow screens switch between list and reader views.
 - **No page reload**: the mail page stays loaded while moving between DSH panels; returning restores the account, folder, search, selected message, scroll position and an open composer.
-- **Fast list and reader**: message list pages are cached per account (30 seconds fresh, stale-while-revalidate for up to five minutes), parsed message bodies are cached for 30 minutes, and the IMAP connection is reused instead of reconnecting for every status, list or read request. The refresh button bypasses the list cache.
+- **Fast list and reader**: message list pages and parsed message bodies are cached in memory, and both are also written to an encrypted disk cache under `~/.dsh-exchange-mail/cache`, so a DSH restart keeps the hot cache. The IMAP connection is reused instead of reconnecting for every status, list or read request. The refresh button bypasses the list cache.
 - **Star shortcut**: a star in the header opens a short dialog and links to the GitHub project page.
 
 ## Requirements
@@ -204,6 +204,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`. The 
 - Message HTML is sanitized before rendering: scripts, styles, SVG/MathML, forms, media, event attributes, presentational colors, `class`, `id`, `srcset` and `javascript:` links are removed; links open with `noopener noreferrer`.
 - Remote images in a message body load automatically and can act as tracking pixels.
 - Attachments and inline images are cached in process memory for ten minutes (32 MB cap), keyed by account.
+- Disk cache records are gzip-compressed and AES-256-GCM encrypted; `cache.key` and cache files are `0600`, directories `0700`. The random key sits beside the cache, so this protects casual disk inspection, not a user who can read your home directory. Delete `~/.dsh-exchange-mail/cache` to clear it; setup changes clear it automatically.
 - Message ids are bound to their account (EWS wrapper and IMAP UIDVALIDITY) so an id from one mailbox cannot be replayed against another.
 - No telemetry.
 
@@ -214,6 +215,7 @@ lib/
   index.js       Host entry: routes, login check, agent note, shell env
   api.js         HTTP layer: panel assets, account/setup/mail routes, unread cache
   config.js      Multi-account store, legacy migration, EXCHANGE_MAIL_* overrides
+  cache.js       Encrypted, bounded on-disk cache for lists and message bodies
   providers.js   Provider presets (Exchange EWS + IMAP/SMTP providers)
   mail.js        Unified dispatch: EWS or IMAP/SMTP by account kind
   ews.js         EWS SOAP calls and NTLM handshake
