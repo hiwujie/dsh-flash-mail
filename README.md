@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.2 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.3 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 

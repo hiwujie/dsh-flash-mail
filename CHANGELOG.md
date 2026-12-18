@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.3
+
+- Handle asynchronous IMAP socket errors on every client, especially pooled idle connections, so a timeout can no longer become an uncaught exception and terminate the DSH Host.
+- Keep the IMAP socket timeout longer than the five-minute idle logout timer, avoiding timeouts on quiet pooled connections.
+
 ## 0.2.2
 
 - Cache message list pages per account: fresh for 30 seconds, then stale-while-revalidate for up to five minutes. Read state is patched in the cache; delete, send, setup changes and manual refresh invalidate or bypass it.

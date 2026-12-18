@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeMessageId, encodeMessageId, hasAttachments, mapMailError, resolveFolders } from '../lib/imap.js';
+import { createImapClient, decodeMessageId, encodeMessageId, hasAttachments, mapMailError, resolveFolders } from '../lib/imap.js';
 import { MailError } from '../lib/errors.js';
 
 test('message ids round-trip and reject unknown shapes', () => {
@@ -72,4 +72,20 @@ test('mail errors keep their protocol code and classify common network failures'
   assert.equal(mapMailError({ message: 'smtp said no' }, 'SMTP').code, 'SMTP_ERROR');
   const known = new MailError('FOLDER_NOT_FOUND', 'missing');
   assert.equal(mapMailError(known), known);
+});
+
+
+test('an asynchronous socket timeout on an IMAP client is handled', () => {
+  const client = createImapClient({
+    imapHost: 'imap.example.com',
+    imapPort: 993,
+    imapSecure: true,
+    email: 'alice@example.com',
+    password: 'secret',
+    insecureTls: false,
+  });
+  assert.doesNotThrow(() => {
+    client.emit('error', Object.assign(new Error('Socket timeout'), { code: 'ETIMEOUT' }));
+  });
+  client.close();
 });
