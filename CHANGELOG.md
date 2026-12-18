@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Keep the mailbox iframe mounted in the always-present `shell.bottom` slot, so switching sidebar panels no longer reloads the page. Account, folder, search, selected message, scroll position and an open composer are preserved.
+- Position the iframe from the center panel geometry and hide it while inactive, keeping the Host sidebar and navigation usable.
+
 ## 0.2.0
 
 - Support general IMAP/SMTP mailboxes (Gmail, QQ/Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo and custom servers) alongside the existing Exchange/EWS + NTLM path.

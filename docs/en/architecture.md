@@ -56,6 +56,8 @@ Every `/dsh-exchange-mail/api/*` request calls `ctx.connection.requestRejection`
 
 The sidebar unread badge polls `/api/unread`, which caches per account for 45 seconds and shares in-flight reads; read/delete and account save/reset invalidate it. The panel also posts immediate counts to the Host after read/delete.
 
+The main slot renders only the active keyed panel, so mounting the iframe there destroys it on every sidebar switch. The client therefore registers only an empty geometry-reporting placeholder in `main`, and mounts the iframe once in the always-present `shell.bottom` slot. The iframe is `position: fixed` inside the measured center rectangle, hidden while inactive, and never reparented; this preserves all page state without reloading. Sidebars and dialogs stay above it because the frame is below the overlay layer.
+
 ## Errors
 
 `MailError` carries stable codes: `EWS_*` for Exchange, `MAIL_*`/`IMAP_ERROR`/`SMTP_ERROR` for IMAP/SMTP, `AUTH_FAILED`, `ACCOUNT_NOT_FOUND`, `MESSAGE_NOT_FOUND`, `FOLDER_NOT_FOUND`, `NOT_CONFIGURED`, `MAIL_INVALID`. The panel and CLI translate by code; HTTP statuses map in `lib/errors.js`.

@@ -25,6 +25,7 @@ A legacy single-Exchange config is migrated into the account list automatically 
 - **Delete**: move to Deleted; deleting from Deleted is permanent (EWS) or hard delete (IMAP), with an in-app confirmation.
 - **Unread badge**: active-account inbox count in the Host sidebar; the panel pushes changes after read/delete and the Host polls a 45-second cached endpoint every 60 seconds.
 - **Bilingual and responsive**: follows the Host language and theme; narrow screens switch between list and reader with a back button.
+- **Stays loaded**: moving to another DSH panel hides the mailbox instead of destroying it; returning keeps the account, folder, search, selected message, scroll position and an open composer.
 
 ## Agent CLI
 

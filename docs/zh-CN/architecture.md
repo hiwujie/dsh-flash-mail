@@ -56,6 +56,8 @@ NTLM 认证的是 TCP/TLS 连接，因此 EWS 客户端固定单 socket keep-ali
 
 侧栏未读角标轮询 `/api/unread`，按账号缓存 45 秒并复用 in-flight 请求；读信、删除、保存/清除账号会使缓存失效。面板读信/删除后还会把当前未读数直接回推给宿主。
 
+`main` 槽只渲染当前激活的 key，因此把 iframe 放在 `main` 会在每次切换侧栏时销毁它。客户端只在 `main` 里放一个空的几何占位组件，把 iframe 一次性挂到始终存在的 `shell.bottom` 槽；iframe 用 `position: fixed` 覆盖测量出的中间区域，非激活时隐藏，且从不移动 DOM 节点，从而保留页面状态而不重新加载。由于它位于 overlay 层之下，宿主侧栏和弹窗仍然可以使用。
+
 ## 错误模型
 
 `MailError` 带稳定错误码：Exchange 用 `EWS_*`，IMAP/SMTP 用 `MAIL_*`/`IMAP_ERROR`/`SMTP_ERROR`，另有 `AUTH_FAILED`、`ACCOUNT_NOT_FOUND`、`MESSAGE_NOT_FOUND`、`FOLDER_NOT_FOUND`、`NOT_CONFIGURED`、`MAIL_INVALID`。面板与 CLI 按 code 翻译，HTTP 状态码在 `lib/errors.js` 映射。
