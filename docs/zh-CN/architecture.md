@@ -57,7 +57,7 @@ NTLM 认证的是 TCP/TLS 连接，因此 EWS 客户端固定单 socket keep-ali
 
 所有 `/dsh-exchange-mail/api/*` 请求都先经过 `ctx.connection.requestRejection`；面板 HTML 公开。接口不发 CORS 头，统一 `cache-control: no-store` 与 `x-content-type-options: nosniff`，HTML 带严格 CSP。账号切换使用 `POST /api/accounts/select`；之后的邮件接口都解析当前账号。
 
-侧栏未读角标轮询 `/api/unread`，按账号缓存 45 秒并复用 in-flight 请求；读信、删除、保存/清除账号会使缓存失效。面板读信/删除后还会把当前未读数直接回推给宿主。
+侧栏未读角标轮询 `/api/unread`，按账号缓存 45 秒并复用 in-flight 请求；读信、删除、保存/清除账号会使缓存失效。面板读信/删除后还会把当前未读数直接回推给宿主。新的 status 响应会记录每个账号的邮箱计数，列表缓存也记录抓取时的计数；总数变化或未读数增加会让旧列表失效。角标增加时宿主会通知常驻 iframe，切回邮件面板时再检查一次 status，只有计数真的变化才刷新列表。
 
 `main` 槽只渲染当前激活的 key，因此把 iframe 放在 `main` 会在每次切换侧栏时销毁它。客户端只在 `main` 里放一个空的几何占位组件，把 iframe 一次性挂到始终存在的 `shell.bottom` 槽；iframe 用 `position: fixed` 覆盖测量出的中间区域，非激活时隐藏，且从不移动 DOM 节点，从而保留页面状态而不重新加载。由于它位于 overlay 层之下，宿主侧栏和弹窗仍然可以使用。
 

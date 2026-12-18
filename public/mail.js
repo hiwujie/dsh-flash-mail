@@ -1151,6 +1151,34 @@
     return await loadList({ force });
   }
 
+  let refreshCheckChain = Promise.resolve();
+  async function refreshIfMailboxChanged() {
+    if (demo || !$('#setup').hidden) return;
+    const epoch = state.epoch;
+    let status;
+    try {
+      status = await api('status');
+    } catch {
+      return;
+    }
+    if (epoch !== state.epoch || demo || !$('#setup').hidden) return;
+    if (!status?.account?.configured) return;
+    const previous = state.status || {};
+    if (
+      Number(status.unreadCount) === Number(previous.unreadCount) &&
+      Number(status.totalCount) === Number(previous.totalCount)
+    ) {
+      return;
+    }
+    renderAccount(status);
+    if (epoch !== state.epoch) return;
+    await loadList({ reset: true, force: true });
+  }
+
+  function scheduleRefreshCheck() {
+    refreshCheckChain = refreshCheckChain.then(refreshIfMailboxChanged).catch(() => {});
+  }
+
   function setListError(error) {
     state.listEpoch += 1;
     state.listError = error;
@@ -1872,6 +1900,10 @@
     if (event.origin !== location.origin) return;
     const data = event.data;
     if (!data || data.source !== 'dsh-exchange-mail-host') return;
+    if (data.type === 'activate' || data.type === 'new-mail') {
+      scheduleRefreshCheck();
+      return;
+    }
     if (data.theme === 'dark' || data.theme === 'light') {
       document.documentElement.dataset.themeLocked = '1';
       setTheme(data.theme);

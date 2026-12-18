@@ -17,7 +17,11 @@ await config.saveAccount({ email: 'alice@example.com', provider: 'gmail', passwo
 let listCalls = 0;
 let readState = false;
 let messageCalls = 0;
+let statusState = { unreadCount: 0, totalCount: 1 };
 const fakeMail = {
+  async status() {
+    return { displayName: 'INBOX', ...statusState };
+  },
   async listMessages() {
     listCalls += 1;
     return {
@@ -129,4 +133,25 @@ test('list and message caches survive a fresh API handler', async () => {
   await fresh(fakeRequest('GET', '/dsh-exchange-mail/api/message?id=msg-disk'), messageResponse);
   assert.equal(messageResponse.statusCode, 200);
   assert.equal(messageCalls, 1, 'a new handler must recover the body from disk');
+});
+
+
+test('a changed mailbox count invalidates the list cache immediately', async () => {
+  listCalls = 0;
+  statusState = { unreadCount: 0, totalCount: 1 };
+  const fresh = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
+  const fetch = async (url) => {
+    const response = fakeResponse();
+    await fresh(fakeRequest('GET', url), response);
+    return response;
+  };
+  await fetch('/dsh-exchange-mail/api/status');
+  await fetch('/dsh-exchange-mail/api/messages?limit=8');
+  assert.equal(listCalls, 1);
+
+  statusState = { unreadCount: 1, totalCount: 2 };
+  await fetch('/dsh-exchange-mail/api/status');
+  const after = await fetch('/dsh-exchange-mail/api/messages?limit=8');
+  assert.equal(after.statusCode, 200);
+  assert.equal(listCalls, 2, 'a new inbox count must bypass the stale list');
 });

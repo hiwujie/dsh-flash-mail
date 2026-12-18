@@ -23,7 +23,7 @@ A legacy single-Exchange config is migrated into the account list automatically 
 - **Attachments**: name, size and type; click to download with live progress and retry.
 - **Compose**: plain text or HTML with CC. Exchange saves to Sent; IMAP delivery to Sent depends on the provider.
 - **Delete**: move to Deleted; deleting from Deleted is permanent (EWS) or hard delete (IMAP), with an in-app confirmation.
-- **Unread badge**: active-account inbox count in the Host sidebar; the panel pushes changes after read/delete and the Host polls a 45-second cached endpoint every 60 seconds.
+- **Unread badge**: active-account inbox count in the Host sidebar; the panel pushes changes after read/delete and the Host polls a 45-second cached endpoint every 60 seconds. A rising count or re-opening the panel checks mailbox counts and refreshes a stale list.
 - **Bilingual and responsive**: follows the Host language and theme; narrow screens switch between list and reader with a back button.
 - **Stays loaded**: moving to another DSH panel hides the mailbox instead of destroying it; returning keeps the account, folder, search, selected message, scroll position and an open composer.
 - **Fast reopening**: list pages and full message bodies are cached in memory and in an encrypted on-disk cache (lists for five minutes, bodies for 30 days); a DSH restart keeps the hot cache. An IMAP account keeps one authenticated connection while it is in use. Manual refresh still fetches a fresh list. Idle sockets log out cleanly, and asynchronous socket errors are swallowed and dropped instead of terminating the Host.

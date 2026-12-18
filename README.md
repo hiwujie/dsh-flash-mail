@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.5 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.6 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 
@@ -31,7 +31,7 @@ The package name is kept as `dsh-exchange-mail` for compatibility with existing 
 - **Attachments**: one click downloads with a live percentage and a saved state; retry on failure.
 - **Compose**: plain text or HTML (bold, italic, underline, list, link), CC, sent through the active account. Exchange saves a copy to Sent; for IMAP the provider decides whether Sent gets a copy.
 - **Delete**: a normal delete moves to Deleted Items; deleting from Deleted is permanent (EWS) or a hard delete (IMAP). Both use the in-app confirmation dialog.
-- **Unread badge**: the exact count for the active mailbox; the Host sidebar icon shows it, the panel pushes changes immediately, and the Host polls a 45-second cached endpoint every 60 seconds.
+- **Unread badge**: the exact count for the active mailbox; the Host sidebar icon shows it, the panel pushes changes immediately, and the Host polls a 45-second cached endpoint every 60 seconds. When the count grows or the panel is re-opened, the list is checked against the mailbox count and refreshed if new mail arrived.
 - **Setup wizard**: pick a provider, enter the mailbox and password / authorization code, confirm servers and ports (or the EWS URL/domain/username), then test before saving. Leaving the password empty while editing keeps the stored one.
 - **Agent CLI**: `scripts/mail.mjs` supports `accounts / use / setup / config / status / list / read / send / download / mark / delete`, all with `--json`.
 - **Bilingual**: the panel follows the Host language; the CLI follows `--lang` or `LANG`.

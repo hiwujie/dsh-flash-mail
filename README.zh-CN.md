@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.2.5 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.6 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 
@@ -31,7 +31,7 @@
 - **附件**：点击下载，带实时百分比与「已保存」状态，失败可重试。
 - **写信**：纯文本或 HTML（加粗、斜体、下划线、列表、链接），支持抄送，通过当前账号发送。Exchange 会保存副本到「已发送」；IMAP 是否保存由服务商决定。
 - **删除**：普通删除进「已删除」；在「已删除」里再删是彻底删除（EWS）或硬删除（IMAP），都使用应用内确认弹窗。
-- **未读角标**：当前邮箱的精确未读数；宿主侧栏图标显示，面板操作后立即回推，宿主每 60 秒轮询一个 45 秒缓存接口。
+- **未读角标**：当前邮箱的精确未读数；宿主侧栏图标显示，面板操作后立即回推，宿主每 60 秒轮询一个 45 秒缓存接口。角标增加或切回邮件面板时会核对邮箱计数，有新邮件就刷新列表，不会出现角标已变但列表还是旧的情况。
 - **初始化向导**：选择服务商，填写邮箱与密码 / 授权码，确认服务器端口（或 EWS 地址、域名、用户名），先测试再保存。编辑时密码留空表示沿用旧密码。
 - **Agent CLI**：`scripts/mail.mjs` 支持 `accounts / use / setup / config / status / list / read / send / download / mark / delete`，全部支持 `--json`。
 - **中英双语**：面板跟随宿主语言；CLI 跟随 `--lang` 或 `LANG`。

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.6
+
+- Keep the sidebar unread count and the list consistent: status responses now record mailbox counts, list-cache entries carry them, and a changed total/unread count bypasses the stale list. The Host notifies the panel when the badge grows, and the panel checks status again whenever it is shown.
+- Re-check on activation without reloading the iframe; fetch a fresh list only when the mailbox counts actually changed.
+
 ## 0.2.5
 
 - Persist list pages and parsed message bodies to an encrypted on-disk cache (`~/.dsh-exchange-mail/cache`) so a DSH restart keeps the hot cache. Records are gzip-compressed and AES-256-GCM encrypted with a local `cache.key` (0600); cache files are 0600 and directories 0700.

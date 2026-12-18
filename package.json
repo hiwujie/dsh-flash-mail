@@ -1,6 +1,6 @@
 {
   "name": "dsh-exchange-mail",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Exchange (EWS) and IMAP/SMTP mailbox for DeepSeek Harness: provider presets, multiple accounts, sidebar client and agent CLI.",
   "license": "AGPL-3.0-only",
   "author": {
