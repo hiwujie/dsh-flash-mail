@@ -1,4 +1,4 @@
-# Exchange mailbox: sidebar client, setup wizard and an agent CLI.
+# Exchange/EWS + IMAP/SMTP mailbox: sidebar client, account switcher, setup wizard and an agent CLI.
 - insert:
     - id: dsh-exchange-mail
       name: dsh-exchange-mail

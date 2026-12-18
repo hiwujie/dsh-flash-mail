@@ -138,7 +138,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.65;strok
 @keyframes slide{from{transform:translateX(24px);opacity:.7}to{transform:translateX(0);opacity:1}}
 .chead{display:flex;align-items:center;gap:10px;padding:18px 22px;border-bottom:1px solid var(--line)}
 .chead h2{font-size:15px;font-weight:650;margin:0}
-.chead .pill{margin-left:6px}
+.chead .pill{margin-left:6px;max-width:230px}
+.chead .pill>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chead .iconbtn{margin-left:auto}
 .cbody{flex:1;overflow:auto;padding:18px 22px}
 .field{display:block;margin-bottom:16px}
@@ -162,7 +163,7 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 @media(max-width:1180px){.workspace{grid-template-columns:168px 300px minmax(0,1fr)}.accountbox .kv:nth-child(n+3){display:none}}
 @media(max-width:1024px){.workspace{grid-template-columns:158px minmax(0,1fr)}.reader{display:none}.reader-back{display:inline-flex}.workspace.reading{grid-template-columns:minmax(0,1fr)}.workspace.reading .folders,.workspace.reading .listpane{display:none}.workspace.reading .reader{display:flex}}
 @media(max-width:860px){.topbar{flex-wrap:wrap;padding:14px 16px}.search{order:3;width:100%}}
-@media(max-width:720px){.workspace{grid-template-columns:1fr}.folders{display:none}body{padding-top:0}}
+@media(max-width:720px){.workspace{grid-template-columns:1fr}.folders{display:none}body{padding-top:0}.readerfoot .hint{display:none}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* ── 运行态补充：骨架、空态、正文 iframe ── */
@@ -180,7 +181,7 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 .reader-empty{display:grid;place-items:center;text-align:center;color:var(--muted);font-size:12px;gap:6px;padding:40px}
 .reader-empty .mark{width:46px;height:46px;border-radius:14px;background:var(--blue-soft);color:var(--blue);display:grid;place-items:center;margin:0 auto 12px}
 .reader-empty .mark svg{width:22px;height:22px}
-.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:8px;padding:9px 16px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:40;max-width:80%}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,12px);background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow);border-radius:8px;padding:9px 16px;font-size:12px;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;z-index:90;max-width:80%}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.error{color:var(--red);border-color:var(--red-soft)}
 .listfoot .link{color:var(--blue);cursor:pointer;font-size:10px}
@@ -195,7 +196,8 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 .mailbody a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
 .mailbody img{max-width:100%;height:auto;border-radius:6px;vertical-align:middle}
 .mailbody table{max-width:100%;border-collapse:collapse;font-size:12px}
-.mailbody th,.mailbody td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+/* Mail clients use tables for layout; never frame every cell just because it is a table. */
+.mailbody th,.mailbody td{padding:6px 9px;text-align:left;vertical-align:top}
 .mailbody blockquote{margin:12px 0;padding:1px 0 1px 11px;border-left:2px solid var(--blue-line);color:var(--secondary)}
 .mailbody pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--subtle);border-radius:6px;padding:10px;font-size:12px}
 .mailbody hr{border:0;border-top:1px solid var(--line);margin:16px 0}
@@ -249,6 +251,8 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 .setuphead p{margin:5px 0 0;font-size:11px;line-height:1.9;color:var(--muted)}
 .setupgrid{display:grid;gap:14px}
 .setuprow{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.setuprow.server{grid-template-columns:minmax(0,1fr) 92px}
+.setup-hint{margin:-7px 0 0;font-size:10px;line-height:1.8;color:var(--muted)}
 .setupcard .field{margin:0}
 .setupcard .field>span{display:block;margin-bottom:6px;font-size:11px;color:var(--muted)}
 .setupcard .field>span b{color:var(--secondary);font-weight:500}
@@ -258,13 +262,43 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 .setupstatus{min-height:19px;margin:14px 0 0;font-size:11px;line-height:1.8;color:var(--muted)}
 .setupstatus.error{color:var(--red)}
 .setupstatus.ok{color:var(--green)}
-.setupfoot{display:flex;align-items:center;gap:9px;margin-top:16px}
+.setupfoot{display:flex;align-items:center;gap:9px;margin-top:16px;flex-wrap:wrap}
 .setupfoot .spacer{flex:1}
-@media(max-width:720px){.setuprow{grid-template-columns:1fr}.setupcard{padding:20px}}
+@media(max-width:720px){.setuprow,.setuprow.server{grid-template-columns:1fr}.setupcard{padding:20px}.setupfoot .spacer{display:none}}
+
+/* ── Account switch and menus ──────────────────────────────── */
+.accountswitch{position:relative;max-width:230px;min-width:0}
+.accountbutton{display:flex;align-items:center;gap:8px;width:100%;min-width:0;border:1px solid var(--line);background:var(--bg);border-radius:7px;padding:5px 8px;text-align:left;transition:border-color .15s,background .15s}
+.accountbutton:hover{background:var(--hover);border-color:var(--blue-line)}
+.accountbutton>svg{width:14px;height:14px;color:var(--muted);margin-left:auto}
+.switchmark{width:25px;height:25px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;background:var(--blue-soft);color:var(--blue);font-size:11px;font-weight:650}
+.switchtext{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.switchtext strong,.switchtext small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.switchtext strong{font-size:12px;font-weight:550}
+.switchtext small{font-size:10px;color:var(--muted)}
+.menu{position:absolute;z-index:30;min-width:270px;max-width:min(340px,calc(100vw - 24px));padding:6px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:var(--shadow);animation:fade .12s ease}
+.accountmenu{top:calc(100% + 6px);left:0}
+.menuitem{display:flex;align-items:center;gap:8px;width:100%;padding:7px 8px;border-radius:6px;text-align:left}
+.menuitem:hover{background:var(--hover)}
+.menuitem.on{background:var(--blue-soft);color:var(--blue)}
+.menuitem>svg{width:14px;height:14px;flex-shrink:0}
+.menuitem .menu-meta{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.35}
+.menuitem .menu-meta strong,.menuitem .menu-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menuitem .menu-meta strong{font-size:12px;font-weight:500}
+.menuitem .menu-meta small{font-size:10px;color:var(--muted);font-weight:400}
+.menuitem.on .menu-meta small{color:var(--blue)}
+.menusep{height:1px;margin:5px 3px;background:var(--line)}
+.menuitem.add{color:var(--blue);font-size:12px}
+.menu-empty{padding:10px 9px;font-size:11px;color:var(--muted)}
+.picker{position:relative}
+.picker-button{display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left}
+.picker-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picker-menu{top:calc(100% + 5px);left:0;right:0;min-width:0;max-width:none}
+@media(max-width:1180px){.brand p{display:none}.accountswitch{max-width:190px}.search{width:230px}}
 
 
 /* ── In-app dialog ─────────────────────────────────────────── */
-.dialog-scrim{justify-content:center;align-items:center;padding:24px}
+.dialog-scrim{justify-content:center;align-items:center;padding:24px;z-index:80}
 .dialog{width:min(420px,100%);background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:22px 24px;animation:dialog .16s ease}
 .dialog h2{margin:0;font-size:15px;font-weight:650;letter-spacing:-.2px}
 .dialog p{margin:10px 0 0;font-size:12px;line-height:1.85;color:var(--secondary);overflow-wrap:anywhere}
@@ -275,3 +309,9 @@ textarea.input{min-height:230px;resize:vertical;line-height:1.9;font-size:13px}
 .dialog .btn.danger:hover{border-color:var(--red)}
 @keyframes dialog{from{transform:translateY(6px);opacity:0}to{transform:translateY(0);opacity:1}}
 @media(max-width:520px){.dialog{padding:18px}.dialog-actions{flex-direction:column-reverse}.dialog-actions .btn{width:100%}}
+
+/* ── List load failure ─────────────────────────────────────── */
+.empty.error strong{color:var(--red);font-size:13px}
+.empty.error .error-detail{font-size:11px;color:var(--secondary);overflow-wrap:anywhere;max-width:360px;margin-top:2px}
+.empty .error-actions{display:flex;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap}
+.empty .error-actions .btn{font-size:11px;padding:5px 11px}

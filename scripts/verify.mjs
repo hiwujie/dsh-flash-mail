@@ -63,6 +63,9 @@ if (!manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-slots'))
 if (!manifest.engines?.dsh) fail('engines.dsh is required');
 if (manifest.dsh?.engines?.dsh !== manifest.engines?.dsh) fail('dsh.engines.dsh must equal engines.dsh');
 if (!manifest.engines?.node) fail('engines.node is required');
+if (!manifest.dependencies?.imapflow || !manifest.dependencies?.nodemailer || !manifest.dependencies?.mailparser) {
+  fail('dependencies must include imapflow, nodemailer and mailparser');
+}
 
 for (const platform of ['darwin', 'linux', 'win32']) {
   if (!manifest.dsh?.bundle?.platforms?.includes(platform)) fail(`dsh.bundle.platforms must include ${platform}`);
@@ -129,6 +132,11 @@ if (!dictionaries) {
     if (!(key in dictionaries.en)) fail(`panel string ${key} is not defined in the English dictionary`);
     if (!(key in dictionaries.zh)) fail(`panel string ${key} is not defined in the Chinese dictionary`);
   }
+  for (const id of ['exchange', 'gmail', 'qq', '163', '126', 'yeah', 'outlook', 'icloud', 'yahoo', 'custom']) {
+    if (!(`setup.hint.${id}` in dictionaries.en) || !(`setup.hint.${id}` in dictionaries.zh)) {
+      fail(`missing setup hint for provider ${id}`);
+    }
+  }
 }
 
 const panel = read('public/mail.js');
@@ -137,6 +145,8 @@ if (/<select[\s>]/i.test(read('public/index.html'))) fail('public/index.html mus
 
 const forbidden = ['<owner>', 'GPL-3.0-or-later'];
 const ALLOWED_EMAIL_DOMAINS = new Set(['example.com', 'company.com', 'users.noreply.github.com']);
+// Tests deliberately exercise provider presets with obvious alice/bob fixtures.
+const TEST_PROVIDER_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'qq.com', 'foxmail.com', '163.com', '126.com', 'yeah.net', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'ymail.com']);
 const scanRoots = ['lib', 'public', 'locale', 'detail', 'docs', 'test', 'scripts', '.github', 'cordis.patch.yml', 'package.json', 'README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'SECURITY.md'];
 const walk = (entry) => {
   if (entry.endsWith('verify.mjs')) return;
@@ -155,9 +165,10 @@ const walk = (entry) => {
   // Only placeholders and the public GitHub noreply may appear as email
   // addresses. Real mailboxes and company domains must never enter the repo.
   for (const match of text.matchAll(/[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})/g)) {
-    if (!ALLOWED_EMAIL_DOMAINS.has(match[1].toLowerCase())) {
-      fail(`${entry} contains a non-placeholder email address`);
-    }
+    const domain = match[1].toLowerCase();
+    if (ALLOWED_EMAIL_DOMAINS.has(domain)) continue;
+    if (entry.startsWith('test/') && TEST_PROVIDER_DOMAINS.has(domain)) continue;
+    fail(`${entry} contains a non-placeholder email address`);
   }
 };
 for (const entry of scanRoots) walk(entry);

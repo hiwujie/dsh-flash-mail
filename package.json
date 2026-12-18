@@ -1,7 +1,7 @@
 {
   "name": "dsh-exchange-mail",
-  "version": "0.1.2",
-  "description": "Exchange (EWS) mailbox for DeepSeek Harness: a sidebar client, a setup wizard and an agent CLI.",
+  "version": "0.2.0",
+  "description": "Exchange (EWS) and IMAP/SMTP mailbox for DeepSeek Harness: provider presets, multiple accounts, sidebar client and agent CLI.",
   "license": "AGPL-3.0-only",
   "author": {
     "name": "Martin",
@@ -22,8 +22,8 @@
   },
   "dsh": {
     "manifestVersion": 1,
-    "displayName": "Exchange 邮箱",
-    "description": "Exchange (EWS) 邮箱：侧边栏收发信、附件下载与 Agent CLI",
+    "displayName": "DSH 邮箱",
+    "description": "Exchange（EWS）+ IMAP/SMTP 通用邮箱：服务商预设、多账号下拉切换、收发信、附件下载与 Agent CLI",
     "homepage": "https://github.com/onblog/dsh-exchange-mail",
     "repository": "https://github.com/onblog/dsh-exchange-mail",
     "engines": {
@@ -58,7 +58,13 @@
     "mail",
     "email",
     "ntlm",
-    "agent-cli"
+    "agent-cli",
+    "imap",
+    "smtp",
+    "gmail",
+    "qq-mail",
+    "163-mail",
+    "multi-account"
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -91,5 +97,10 @@
   "publishConfig": {
     "access": "public",
     "registry": "https://registry.npmjs.org/"
+  },
+  "dependencies": {
+    "imapflow": "2.15.0",
+    "mailparser": "3.15.5",
+    "nodemailer": "10.6.7"
   }
 }

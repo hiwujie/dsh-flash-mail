@@ -2,13 +2,13 @@
 
 ## Scope
 
-- `dsh-exchange-mail` is a general-purpose Exchange (EWS) mailbox bundle for DeepSeek Harness. It installs and uninstalls as one bundle.
+- `dsh-exchange-mail` is a general-purpose Exchange (EWS) + IMAP/SMTP mailbox bundle for DeepSeek Harness. It installs and uninstalls as one bundle. Multiple accounts coexist but views never aggregate them.
 - Keep it business-neutral: no company-specific hostnames, credentials, mailboxes or workflows.
 - Use only public Host extension points: `webServer.register`, `connection.requestRejection`, `slots`, `locale`, `shellEnv` and `systemPrompt`. Do not establish implicit dependencies on other plugins.
 
 ## Code conventions
 
-- ESM only. Use Node built-ins; there are no runtime dependencies and no build step. Do not add a dependency for something the platform already does.
+- ESM only. Use Node built-ins and the declared runtime dependencies (`imapflow`, `nodemailer`, `mailparser`); there is no build step. Do not add a dependency for something the platform already does.
 - Write code comments in English. Identifiers, routes and config keys are English.
 - Every user-visible panel string lives in `public/i18n.js` under both `en` and `zh`; `public/mail.js` calls `t()` and never hard-codes UI copy. CLI strings live in `lib/cli-i18n.js`.
 - New source files start with `SPDX-License-Identifier: AGPL-3.0-only` and `Copyright (C) 2026 Martin`.
@@ -16,8 +16,10 @@
 
 ## Security rules
 
-- EWS endpoints are HTTPS-only. `insecureTls` is an explicit opt-in for internal CAs; never make it the default and never weaken the validation to support plain HTTP.
+- EWS endpoints are HTTPS-only. IMAP/SMTP require TLS/STARTTLS. `insecureTls` is an explicit opt-in for internal CAs; never make it the default and never weaken the validation to support plain HTTP.
 - NTLM is connection-bound. Keep the single-socket keep-alive agent (`maxSockets: 1`) and HTTP/1.1 when touching `lib/ews.js`.
+- Message ids must stay bound to their account (EWS wrapper, IMAP UIDVALIDITY). Never drop those checks while adding an operation.
+- Provider presets only supply hostnames/ports/domains. Exchange is a provider with `kind: 'ews'`; all other providers use the single IMAP/SMTP path in `lib/imap.js`.
 - Never return the password from the API. `publicAccount()` may expose masked values and `hasPassword` only.
 - Every path under `/dsh-exchange-mail/api/` must keep the `connection.requestRejection` check in `lib/index.js`.
 - Message HTML must pass through `sanitizeHtml()` before entering the DOM. Do not add a raw-HTML path for a rendering request; fix the sanitizer instead.
@@ -36,5 +38,5 @@
 - Before committing, run `npm run check` and `npm pack --dry-run`.
 - For changes that touch routes, the mount path or the client id, update `README.md`, `README.zh-CN.md`, `lib/client.js`, `public/mail.js` and the tests together.
 - For UI changes, check both languages and both themes. The quickest way is `public/index.html?demo=1&lang=zh` and `?lang=en` behind a static server.
-- For EWS changes, at minimum update the request-shape tests. Live verification needs a real Exchange account and must never use a shared production mailbox for destructive tests.
+- For EWS changes, at minimum update the request-shape and unified-service tests. For IMAP/SMTP changes, cover the helper paths and provider presets; live verification needs a real account and must never use a shared production mailbox for destructive tests.
 - Screenshots are part of the deliverable: keep each page image at or below 200 KiB and update `screenshots.json` when adding one.

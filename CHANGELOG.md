@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Support general IMAP/SMTP mailboxes (Gmail, QQ/Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo and custom servers) alongside the existing Exchange/EWS + NTLM path.
+- Add a multi-account store with an account dropdown; all views, unread badge and sending use only the active mailbox and never aggregate accounts.
+- Add provider presets and a provider picker in the setup wizard; Exchange keeps its EWS URL/domain/username fields.
+- Migrate legacy single-Exchange `config.json` files automatically on first read.
+- Bind EWS message ids to their account and preserve IMAP UIDVALIDITY checks across account switches.
+
 ## 0.1.2
 
 - Show the unread total on the Host sidebar Mail icon; the panel pushes changes immediately and the Host polls a 45-second cached endpoint every 60 seconds.

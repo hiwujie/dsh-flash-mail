@@ -28,6 +28,8 @@
   </symbol>
   <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.6 1.6 0 0 0 9 19.4a1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 4.6 9a1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
 </svg>
 
 <div class="app" id="mail-app">
@@ -36,17 +38,28 @@
       <span class="brandmark"><svg><use href="#i-mail"/></svg></span>
       <div>
         <h1 data-i18n="app.brand">邮件</h1>
-        <p id="account-line" data-i18n="app.connecting">正在连接公司 Exchange…</p>
+        <p id="account-line" data-i18n="app.connecting">正在连接邮箱…</p>
       </div>
+    </div>
+    <div class="accountswitch">
+      <button type="button" class="accountbutton" id="account-button" aria-haspopup="menu" aria-expanded="false">
+        <span class="switchmark" id="account-initial">@</span>
+        <span class="switchtext">
+          <strong id="account-switch-label" data-i18n="account.choose">选择邮箱</strong>
+          <small id="account-switch-sub" data-i18n="account.noAccount">未配置邮箱</small>
+        </span>
+        <svg><use href="#i-chevron"/></svg>
+      </button>
+      <div class="menu accountmenu" id="account-menu" role="menu" hidden></div>
     </div>
     <div class="grow"></div>
     <label class="search">
       <svg><use href="#i-search"/></svg>
-      <input id="search" placeholder="搜索发件人、主题或正文" aria-label="搜索邮件" data-i18n-placeholder="topbar.search" data-i18n-aria-label="topbar.searchLabel" autocomplete="off">
+      <input id="search" placeholder="搜索发件人或主题" aria-label="搜索邮件" data-i18n-placeholder="topbar.search" data-i18n-aria-label="topbar.searchLabel" autocomplete="off">
       <kbd>/</kbd>
     </label>
     <button type="button" class="iconbtn" id="refresh" title="刷新收件箱" data-i18n-title="topbar.refresh"><svg><use href="#i-refresh"/></svg></button>
-    <button type="button" class="iconbtn" id="open-settings" title="账号设置" data-i18n-title="topbar.settings"><svg><use href="#i-settings"/></svg></button>
+    <button type="button" class="iconbtn" id="open-settings" title="邮箱设置" data-i18n-title="topbar.settings"><svg><use href="#i-settings"/></svg></button>
     <button type="button" class="iconbtn star" id="star-project" title="给项目点个 Star" data-i18n-title="star.button" aria-label="给项目点个 Star" data-i18n-aria-label="star.button"><svg><use href="#i-star"/></svg></button>
     <button type="button" class="btn primary" id="compose-open"><svg><use href="#i-draft"/></svg><span data-i18n="topbar.compose">写邮件</span></button>
   </header>
@@ -54,14 +67,14 @@
   <div class="workspace">
     <aside class="folders">
       <div class="label" data-i18n="folders.label">邮箱</div>
-      <button type="button" class="navitem on" data-folder="inbox"><svg><use href="#i-inbox"/></svg><span data-i18n="folders.inbox">收件箱</span><span class="unreadbar" id="unread-badge" hidden></span></button>
+      <button type="button" class="navitem on" data-folder="inbox" aria-current="page"><svg><use href="#i-inbox"/></svg><span data-i18n="folders.inbox">收件箱</span><span class="unreadbar" id="unread-badge" hidden></span></button>
       <button type="button" class="navitem" data-folder="sentitems"><svg><use href="#i-sent"/></svg><span data-i18n="folders.sent">已发送</span></button>
       <button type="button" class="navitem" data-folder="drafts"><svg><use href="#i-draft"/></svg><span data-i18n="folders.drafts">草稿</span></button>
       <button type="button" class="navitem" data-folder="deleteditems"><svg><use href="#i-trash"/></svg><span data-i18n="folders.deleted">已删除</span></button>
       <div class="accountbox" id="account-box">
-        <strong id="account-state-row"><i class="dot"></i><span id="account-state" data-i18n="folders.connected">已连接</span></strong>
+        <strong id="account-state-row" class="off"><i class="dot"></i><span id="account-state" data-i18n="folders.disconnected">未连接</span></strong>
         <div class="kv"><span data-i18n="folders.account">账号</span><code id="env-user" data-i18n="folders.notConfigured">未配置</code></div>
-        <div class="kv"><span data-i18n="folders.protocol">协议</span><code>EWS · NTLM</code></div>
+        <div class="kv"><span data-i18n="folders.protocol">协议</span><code id="protocol-label">IMAP · SMTP</code></div>
         <div class="kv"><span data-i18n="folders.sync">同步</span><span id="sync-time">—</span></div>
       </div>
     </aside>
@@ -69,14 +82,14 @@
     <section class="listpane">
       <div class="listhead">
         <div class="filters">
-          <button type="button" class="filter on" data-filter="all" data-i18n="list.all">全部</button>
-          <button type="button" class="filter" data-filter="unread" data-i18n="list.unread">未读</button>
-          <button type="button" class="filter" data-filter="attach" data-i18n="list.attach">带附件</button>
+          <button type="button" class="filter on" data-filter="all" aria-pressed="true" data-i18n="list.all">全部</button>
+          <button type="button" class="filter" data-filter="unread" aria-pressed="false" data-i18n="list.unread">未读</button>
+          <button type="button" class="filter" data-filter="attach" aria-pressed="false" data-i18n="list.attach">带附件</button>
         </div>
         <span class="sort"><svg style="width:12px;height:12px"><use href="#i-sort"/></svg><span data-i18n="list.newest">最新</span></span>
       </div>
       <div class="addrlist" id="list"></div>
-      <div class="listfoot" id="listfoot"><i class="spin"></i><span id="listfoot-text" data-i18n="list.loading">正在同步 Exchange 收件箱</span></div>
+      <div class="listfoot" id="listfoot"><i class="spin"></i><span id="listfoot-text" data-i18n="list.loading">正在同步收件箱</span><button type="button" class="link" id="listfoot-retry" hidden data-i18n="list.retry">重试</button></div>
     </section>
 
     <article class="reader empty-reader" id="reader">
@@ -96,29 +109,62 @@
     <div class="setuphead">
       <span class="setupmark"><svg><use href="#i-mail"/></svg></span>
       <div>
-        <h1 id="setup-title">连接 Exchange 邮箱</h1>
+        <h1 id="setup-title">连接邮箱</h1>
         <p id="setup-lead">填写账号信息，连接成功后即可读写邮件。凭据只保存在本机。</p>
       </div>
     </div>
 
     <div class="setupgrid">
-      <label class="field"><span><b data-i18n="setup.email">邮箱地址</b></span>
-        <input class="input" id="s-email" placeholder="you@company.com" autocomplete="username" spellcheck="false">
-      </label>
-      <label class="field"><span><b data-i18n="setup.endpoint">EWS 地址</b> · <span data-i18n="setup.endpointHint">形如 https://mail.company.com/EWS/Exchange.asmx</span></span>
-        <input class="input" id="s-endpoint" placeholder="https://mail.company.com/EWS/Exchange.asmx" spellcheck="false" autocomplete="url">
-      </label>
       <div class="setuprow">
-        <label class="field"><span><b data-i18n="setup.domain">域名</b> · <span data-i18n="setup.domainHint">NTLM 域，如 COMPANY</span></span>
-          <input class="input" id="s-domain" placeholder="COMPANY" autocomplete="off" spellcheck="false">
+        <label class="field"><span><b data-i18n="setup.email">邮箱地址</b></span>
+          <input class="input" id="s-email" placeholder="you@example.com" autocomplete="username" spellcheck="false">
         </label>
-        <label class="field"><span><b data-i18n="setup.username">用户名</b> · <span data-i18n="setup.usernameHint">域账号或邮箱前缀</span></span>
-          <input class="input" id="s-username" placeholder="your.name" autocomplete="off" spellcheck="false">
-        </label>
+        <div class="field">
+          <span><b id="provider-caption" data-i18n="setup.provider">邮箱服务商</b></span>
+          <div class="picker" id="provider-picker">
+            <button type="button" class="input picker-button" id="provider-button" aria-haspopup="menu" aria-expanded="false" aria-labelledby="provider-caption provider-label">
+              <span id="provider-label"></span>
+              <svg><use href="#i-chevron"/></svg>
+            </button>
+            <div class="menu picker-menu" id="provider-menu" role="menu" hidden></div>
+          </div>
+        </div>
       </div>
-      <label class="field"><span><b data-i18n="setup.password">密码</b> <span id="s-password-hint"></span></span>
-        <input class="input" id="s-password" type="password" autocomplete="current-password" placeholder="••••••••">
+      <p class="setup-hint" id="provider-hint"></p>
+      <label class="field"><span><b data-i18n="setup.password">密码 / 授权码</b> <span id="s-password-hint"></span></span>
+        <input class="input" id="s-password" type="password" autocomplete="current-password" placeholder="授权码或应用专用密码" data-i18n-placeholder="setup.passwordPlaceholder">
       </label>
+      <div id="ews-fields" hidden>
+        <label class="field"><span><b data-i18n="setup.endpoint">EWS 地址</b></span>
+          <input class="input" id="s-endpoint" placeholder="https://mail.company.com/EWS/Exchange.asmx" spellcheck="false" autocomplete="url">
+        </label>
+        <div class="setuprow">
+          <label class="field"><span><b data-i18n="setup.domain">域名</b></span>
+            <input class="input" id="s-domain" placeholder="COMPANY" autocomplete="off" spellcheck="false">
+          </label>
+          <label class="field"><span><b data-i18n="setup.username">用户名</b></span>
+            <input class="input" id="s-username" placeholder="your.name" autocomplete="off" spellcheck="false">
+          </label>
+        </div>
+      </div>
+      <div id="imap-fields">
+        <div class="setuprow server">
+          <label class="field"><span><b data-i18n="setup.imapHost">IMAP 服务器</b></span>
+            <input class="input" id="s-imap-host" placeholder="imap.example.com" spellcheck="false" autocomplete="url">
+          </label>
+          <label class="field port"><span><b data-i18n="setup.port">端口</b></span>
+            <input class="input" id="s-imap-port" inputmode="numeric" placeholder="993" autocomplete="off">
+          </label>
+        </div>
+        <div class="setuprow server">
+          <label class="field"><span><b data-i18n="setup.smtpHost">SMTP 服务器</b></span>
+            <input class="input" id="s-smtp-host" placeholder="smtp.example.com" spellcheck="false" autocomplete="url">
+          </label>
+          <label class="field port"><span><b data-i18n="setup.port">端口</b></span>
+            <input class="input" id="s-smtp-port" inputmode="numeric" placeholder="465" autocomplete="off">
+          </label>
+        </div>
+      </div>
       <label class="checkline"><input type="checkbox" id="s-insecure"> <span data-i18n="setup.insecure">跳过证书校验（仅内网自签证书时使用）</span></label>
     </div>
 
@@ -126,8 +172,10 @@
 
     <div class="setupfoot">
       <button type="button" class="btn" id="s-test" data-i18n="setup.test">测试连接</button>
+      <button type="button" class="btn" id="s-add" hidden data-i18n="setup.addOther">添加其他邮箱</button>
       <span class="spacer"></span>
-      <button type="button" class="btn" id="s-reset" hidden data-i18n="setup.clear">清除配置</button>
+      <button type="button" class="btn" id="s-cancel" hidden data-i18n="setup.cancel">取消</button>
+      <button type="button" class="btn" id="s-reset" hidden data-i18n="setup.clear">删除当前邮箱</button>
       <button type="submit" class="btn primary" id="s-save" data-i18n="setup.save">保存并进入</button>
     </div>
   </form>
@@ -137,12 +185,12 @@
   <section class="composer" role="dialog" aria-modal="true" aria-labelledby="composer-title">
     <header class="chead">
       <h2 id="composer-title" data-i18n="compose.title">写邮件</h2>
-      <span class="pill blue"><i class="dot"></i>EWS</span>
+      <span class="pill blue"><i class="dot"></i><span id="compose-account">IMAP / SMTP</span></span>
       <button type="button" class="iconbtn" data-close-composer data-i18n-title="dialog.close"><svg><use href="#i-close"/></svg></button>
     </header>
     <div class="cbody">
       <label class="field"><span><b data-i18n="compose.to">收件人</b> · <span data-i18n="compose.toHint">多个地址用逗号分隔</span></span>
-        <input class="input" id="c-to" placeholder="name@company.com" autocomplete="off">
+        <input class="input" id="c-to" placeholder="name@example.com" autocomplete="off">
       </label>
       <label class="field"><span><b data-i18n="compose.cc">抄送</b> · <span data-i18n="compose.optional">可选</span></span>
         <input class="input" id="c-cc" placeholder="可选" data-i18n-placeholder="compose.optional" autocomplete="off">
@@ -169,7 +217,7 @@
       </div>
     </div>
     <footer class="cfoot">
-      <span class="hint" id="c-hint" data-i18n="compose.sendHint">发送后保存到 Exchange 已发送</span>
+      <span class="hint" id="c-hint" data-i18n="compose.sendHint">通过 SMTP 发送；已发送是否自动保存由邮箱服务决定</span>
       <span class="spacer"></span>
       <button type="button" class="btn" data-close-composer data-i18n="compose.cancel">取消</button>
       <button type="button" class="btn primary" id="c-send"><svg><use href="#i-sent"/></svg><span data-i18n="compose.send">发送</span></button>

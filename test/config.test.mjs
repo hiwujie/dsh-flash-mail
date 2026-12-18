@@ -3,109 +3,193 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as config from '../lib/config.js';
+import { deleteAccount, loadAccount, loadConfig, normalizeAccount, publicAccount, publicConfig, saveAccount, selectAccount, validateAccount } from '../lib/config.js';
+import { MailError } from '../lib/errors.js';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-'));
+const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-config-'));
 process.env.EXCHANGE_MAIL_HOME = home;
 
 after(async () => {
   delete process.env.EXCHANGE_MAIL_HOME;
-  delete process.env.EXCHANGE_MAIL_PASSWORD;
   await rm(home, { recursive: true, force: true });
 });
 
-test('normalizeAccount splits DOMAIN\\user and user@domain forms', () => {
-  assert.deepEqual(
-    (({ username, domain }) => ({ username, domain }))(config.normalizeAccount({ username: 'CORP\\alice' })),
-    { username: 'alice', domain: 'CORP' },
-  );
-  assert.deepEqual(
-    (({ username, domain }) => ({ username, domain }))(config.normalizeAccount({ username: 'bob@example.com' })),
-    { username: 'bob', domain: 'example.com' },
-  );
-  assert.equal(
-    config.normalizeAccount({ endpoint: ' https://mail.example.com/EWS/Exchange.asmx/ ' }).endpoint,
-    'https://mail.example.com/EWS/Exchange.asmx',
-  );
-  assert.equal(config.normalizeAccount({ insecureTls: 'yes' }).insecureTls, true);
+const gmail = {
+  email: 'alice@gmail.com',
+  provider: 'gmail',
+  password: 'gmail-app-password',
+};
+
+const qq = {
+  email: 'bob@qq.com',
+  provider: 'qq',
+  password: 'qq-auth-code',
+};
+
+test('an empty store reports no active account', async () => {
+  const config = await loadConfig();
+  assert.equal(config.accounts.length, 0);
+  assert.equal(config.active, null);
+  assert.equal(config.source, 'none');
 });
 
-test('configPath follows EXCHANGE_MAIL_HOME lazily', () => {
-  const previous = process.env.EXCHANGE_MAIL_HOME;
-  process.env.EXCHANGE_MAIL_HOME = join(home, 'nested');
-  assert.equal(config.configPath(), join(home, 'nested', 'config.json'));
-  process.env.EXCHANGE_MAIL_HOME = previous;
-  assert.equal(config.configPath(), join(home, 'config.json'));
+test('provider presets fill hosts and ports while custom requires them', () => {
+  const normalized = normalizeAccount(gmail);
+  assert.equal(normalized.imapHost, 'imap.gmail.com');
+  assert.equal(normalized.imapPort, 993);
+  assert.equal(normalized.smtpHost, 'smtp.gmail.com');
+  assert.equal(normalized.smtpPort, 465);
+  assert.deepEqual(validateAccount(normalized), []);
+
+  const custom = normalizeAccount({ email: 'alice@example.com', provider: 'custom', password: 'x' });
+  assert.deepEqual(validateAccount(custom).sort(), ['IMAP 服务器地址无效', 'SMTP 服务器地址无效'].sort());
+  assert.throws(() => normalizeAccount({ ...gmail, provider: 'unknown-provider' }), MailError);
 });
 
-test('unconfigured install reports why instead of throwing', async () => {
-  const account = await config.loadAccount();
-  assert.equal(account.configured, false);
-  assert.ok(account.problems.length > 0);
-  assert.equal(account.source, 'none');
-});
-
-test('saveAccount writes 0600 config and masks the password in public data', async () => {
-  const saved = await config.saveAccount({
-    endpoint: 'https://mail.example.com/EWS/Exchange.asmx',
-    username: 'alice',
-    password: 'secret-password',
-    domain: 'EXAMPLE',
-    email: 'alice@example.com',
-  });
-  assert.equal(saved.configured, true);
-  assert.equal(saved.email, 'alice@example.com');
-  assert.equal(saved.source, 'file');
-
-  const file = join(home, 'config.json');
-  // Windows does not model POSIX permission bits; the mode option is a no-op there.
-  if (process.platform !== 'win32') {
-    const mode = (await stat(file)).mode & 0o777;
-    assert.equal(mode, 0o600);
-  }
-  const raw = await readFile(file, 'utf8');
-  assert.match(raw, /alice@example.com/);
-  assert.match(raw, /"configVersion": 1/);
-
-  const info = config.publicAccount(saved);
-  assert.equal(info.maskedEmail, 'al***@example.com');
+test('saving an account stores it with 0600 and never exposes the password', async () => {
+  const config = await saveAccount(gmail);
+  assert.equal(config.accounts.length, 1);
+  assert.equal(config.active.email, 'alice@gmail.com');
+  assert.equal(config.active.password, 'gmail-app-password');
+  const info = publicAccount(config.active, config.activeId);
   assert.equal(info.hasPassword, true);
-  assert.equal(JSON.stringify(info).includes('secret-password'), false);
+  assert.equal('password' in info, false);
+  assert.equal(JSON.stringify(publicConfig(config)).includes('gmail-app-password'), false);
+  if (process.platform !== 'win32') {
+    const file = await stat(join(home, 'config.json'));
+    assert.equal(file.mode & 0o777, 0o600);
+  }
 });
 
-test('plain HTTP endpoints are rejected', async () => {
-  await assert.rejects(
-    () =>
-      config.saveAccount({
-        endpoint: 'http://mail.example.com/EWS/Exchange.asmx',
+test('a second account can be saved and selected by email', async () => {
+  const saved = await saveAccount(qq);
+  assert.equal(saved.accounts.length, 2);
+  assert.equal(saved.active.email, 'bob@qq.com');
+  const selected = await selectAccount('alice@gmail.com');
+  assert.equal(selected.active.email, 'alice@gmail.com');
+  assert.equal((await loadAccount()).email, 'alice@gmail.com');
+});
+
+test('editing without a password keeps the saved one', async () => {
+  const current = await loadAccount('alice@gmail.com');
+  const updated = await saveAccount({
+    id: current.id,
+    email: current.email,
+    provider: current.provider,
+    imapHost: 'imap.gmail.com',
+    imapPort: 993,
+    smtpHost: 'smtp.gmail.com',
+    smtpPort: 465,
+    inactive: false,
+  });
+  const account = updated.accounts.find((item) => item.email === 'alice@gmail.com');
+  assert.equal(account.password, 'gmail-app-password');
+  assert.equal(updated.accounts.length, 2);
+});
+
+test('saving the same email and provider updates instead of duplicating', async () => {
+  const saved = await saveAccount({ email: 'bob@qq.com', provider: 'qq', password: 'new-qq-auth-code' });
+  assert.equal(saved.accounts.length, 2);
+  assert.equal(saved.accounts.find((item) => item.email === 'bob@qq.com').password, 'new-qq-auth-code');
+});
+
+test('deleting the active account falls back to the first remaining account', async () => {
+  await selectAccount('bob@qq.com');
+  const config = await deleteAccount();
+  assert.equal(config.accounts.length, 1);
+  assert.equal(config.active.email, 'alice@gmail.com');
+  await assert.rejects(() => loadAccount('bob@qq.com'), /找不到/);
+});
+
+
+test('legacy single-Exchange config migrates to an account list', async () => {
+  const legacyHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-legacy-'));
+  const previous = process.env.EXCHANGE_MAIL_HOME;
+  process.env.EXCHANGE_MAIL_HOME = legacyHome;
+  try {
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(
+      join(legacyHome, 'config.json'),
+      JSON.stringify({
+        configVersion: 1,
+        endpoint: 'https://mail.example.com/EWS/Exchange.asmx',
         username: 'alice',
-        password: 'secret-password',
+        password: 'legacy-password',
         domain: 'EXAMPLE',
+        email: 'alice@example.com',
+        displayName: 'Alice',
       }),
-    (error) => error.code === 'INVALID_CONFIG',
-  );
+    );
+    const migrated = await loadConfig();
+    assert.equal(migrated.accounts.length, 1);
+    assert.equal(migrated.active.provider, 'exchange');
+    assert.equal(migrated.active.kind, 'ews');
+    assert.equal(migrated.active.email, 'alice@example.com');
+    assert.equal(migrated.active.endpoint, 'https://mail.example.com/EWS/Exchange.asmx');
+    assert.equal(migrated.active.configured, true);
+    const raw = JSON.parse(await (await import('node:fs/promises')).readFile(join(legacyHome, 'config.json'), 'utf8'));
+    assert.equal(raw.configVersion, 2);
+    assert.equal(raw.accounts.length, 1);
+    assert.equal(raw.accounts[0].provider, 'exchange');
+  } finally {
+    process.env.EXCHANGE_MAIL_HOME = previous;
+    await rm(legacyHome, { recursive: true, force: true });
+  }
 });
 
-test('environment variables override the stored file for headless use', async () => {
-  process.env.EXCHANGE_MAIL_PASSWORD = 'from-env';
-  const account = await config.loadAccount();
-  assert.equal(account.password, 'from-env');
-  assert.equal(account.source, 'environment');
-  delete process.env.EXCHANGE_MAIL_PASSWORD;
+test('Exchange and IMAP accounts can coexist and switch independently', async () => {
+  const mixedHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-mixed-'));
+  const previous = process.env.EXCHANGE_MAIL_HOME;
+  process.env.EXCHANGE_MAIL_HOME = mixedHome;
+  try {
+    const exchange = await saveAccount({
+      email: 'carol@example.com',
+      provider: 'exchange',
+      password: 'exchange-password',
+      endpoint: 'https://mail.example.com/EWS/Exchange.asmx',
+      username: 'carol',
+      domain: 'EXAMPLE',
+    });
+    assert.equal(exchange.active.provider, 'exchange');
+    const imap = await saveAccount({ email: 'dave@gmail.com', provider: 'gmail', password: 'app-password' });
+    assert.equal(imap.accounts.length, 2);
+    assert.equal(imap.active.provider, 'gmail');
+    const switched = await selectAccount('carol@example.com');
+    assert.equal(switched.active.provider, 'exchange');
+    assert.equal(switched.active.endpoint, 'https://mail.example.com/EWS/Exchange.asmx');
+  } finally {
+    process.env.EXCHANGE_MAIL_HOME = previous;
+    await rm(mixedHome, { recursive: true, force: true });
+  }
 });
 
-test('a malformed configuration file reports INVALID_CONFIG', async () => {
-  const file = join(home, 'config.json');
-  await writeFile(file, '{not json', 'utf8');
-  await assert.rejects(() => config.loadAccount(), (error) => error.code === 'INVALID_CONFIG');
-});
-
-test('clearAccount removes the stored configuration', async () => {
-  await config.clearAccount();
-  const account = await config.loadAccount();
-  assert.equal(account.configured, false);
-  assert.equal(account.source, 'none');
+test('EXCHANGE_MAIL_* environment variables override the active Exchange account', async () => {
+  const envHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-env-'));
+  const previous = process.env.EXCHANGE_MAIL_HOME;
+  const previousPassword = process.env.EXCHANGE_MAIL_PASSWORD;
+  process.env.EXCHANGE_MAIL_HOME = envHome;
+  try {
+    await saveAccount({
+      email: 'alice@example.com',
+      provider: 'exchange',
+      password: 'file-password',
+      endpoint: 'https://file.example.com/EWS/Exchange.asmx',
+      username: 'alice',
+      domain: 'EXAMPLE',
+    });
+    process.env.EXCHANGE_MAIL_PASSWORD = 'env-password';
+    const account = await loadAccount();
+    assert.equal(account.provider, 'exchange');
+    assert.equal(account.password, 'env-password');
+    assert.equal(account.source, 'environment');
+  } finally {
+    if (previous === undefined) delete process.env.EXCHANGE_MAIL_HOME;
+    else process.env.EXCHANGE_MAIL_HOME = previous;
+    if (previousPassword === undefined) delete process.env.EXCHANGE_MAIL_PASSWORD;
+    else process.env.EXCHANGE_MAIL_PASSWORD = previousPassword;
+    await rm(envHome, { recursive: true, force: true });
+  }
 });

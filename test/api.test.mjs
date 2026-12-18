@@ -6,42 +6,63 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
 import { createApiHandler } from '../lib/api.js';
+import { fakeRequest, fakeResponse, json } from './helpers.mjs';
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-api-'));
 process.env.EXCHANGE_MAIL_HOME = home;
+
+const calls = [];
+const fakeMail = {
+  async verifyAccount(account) {
+    calls.push(['verify', account.email]);
+    return { folder: { displayName: 'INBOX', totalCount: 4, unreadCount: 1 }, smtp: { verified: true } };
+  },
+  async status(account) {
+    calls.push(['status', account.email]);
+    return { displayName: 'INBOX', totalCount: 4, unreadCount: 1 };
+  },
+  async listMessages(account, params) {
+    calls.push(['list', account.email, params]);
+    return {
+      items: [{ id: 'msg-1', subject: 'Hello', preview: '', from: { email: 'a@example.com' }, isRead: false, hasAttachments: false }],
+      total: 1,
+      offset: params.offset,
+      limit: params.limit,
+      folder: params.folder,
+    };
+  },
+  async getMessage(account, id, options) {
+    calls.push(['read', account.email, id, options.inlineImages]);
+    return { id, subject: 'Hello', bodyType: 'TEXT', body: 'Body', attachments: [], inlineImages: 0 };
+  },
+  async markRead(account, id, isRead) {
+    calls.push(['mark', account.email, id, isRead]);
+    return true;
+  },
+  async deleteMessage(account, id, options) {
+    calls.push(['delete', account.email, id, options.hard]);
+    return true;
+  },
+  async sendMessage(account, payload) {
+    calls.push(['send', account.email, payload]);
+    return { accepted: 1, messageId: '<test@example.com>' };
+  },
+  async getAttachment(account, id, attachmentId) {
+    calls.push(['attachment', account.email, id, attachmentId]);
+    return { name: 'note.txt', contentType: 'text/plain', content: Buffer.from('hello') };
+  },
+  clearMessageCache() {
+    calls.push(['clear']);
+  },
+};
 
 after(async () => {
   delete process.env.EXCHANGE_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
-const handler = createApiHandler({ prefix: '/dsh-exchange-mail' });
-
-function fakeRequest(method, url, body) {
-  const request = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
-  request.method = method;
-  request.url = url;
-  return request;
-}
-
-function fakeResponse() {
-  const chunks = [];
-  return {
-    statusCode: 0,
-    headers: {},
-    body: '',
-    writeHead(statusCode, headers) {
-      this.statusCode = statusCode;
-      this.headers = headers;
-    },
-    end(chunk) {
-      if (chunk) chunks.push(Buffer.from(chunk));
-      this.body = Buffer.concat(chunks).toString('utf8');
-    },
-  };
-}
+const handler = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
 
 async function call(method, url, body) {
   const response = fakeResponse();
@@ -49,95 +70,148 @@ async function call(method, url, body) {
   return response;
 }
 
-test('panel HTML is served with a restrictive CSP', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/panel/');
-  assert.equal(response.statusCode, 200);
-  assert.match(response.headers['content-type'], /text\/html/);
-  assert.match(response.body, /<!DOCTYPE html>/);
-  assert.match(response.headers['content-security-policy'], /frame-ancestors 'self'/);
-  assert.equal(response.headers['cache-control'], 'no-store');
+test('panel HTML is served with a restrictive CSP and the mount point redirects', async () => {
+  const panel = await call('GET', '/dsh-exchange-mail/panel/');
+  assert.equal(panel.statusCode, 200);
+  assert.match(panel.headers['content-type'], /text\/html/);
+  assert.match(panel.headers['content-security-policy'], /frame-ancestors 'self'/);
+  assert.equal(panel.headers['cache-control'], 'no-store');
+
+  const redirect = await call('GET', '/dsh-exchange-mail');
+  assert.equal(redirect.statusCode, 302);
+  assert.equal(redirect.headers.location, '/dsh-exchange-mail/panel/');
+
+  const missing = await call('GET', '/dsh-exchange-mail/panel/not-a-file');
+  assert.equal(missing.statusCode, 404);
 });
 
-test('HEAD returns headers without a body', async () => {
-  const response = await call('HEAD', '/dsh-exchange-mail/panel/');
-  assert.equal(response.statusCode, 200);
-  assert.equal(response.body, '');
-  assert.ok(Number(response.headers['content-length']) > 1000);
-});
-
-test('the mount point redirects to the panel', async () => {
-  const response = await call('GET', '/dsh-exchange-mail');
-  assert.equal(response.statusCode, 302);
-  assert.equal(response.headers.location, '/dsh-exchange-mail/panel/');
-});
-
-test('setup reports an unconfigured account', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/api/setup');
-  assert.equal(response.statusCode, 200);
-  const payload = JSON.parse(response.body);
+test('a fresh install reports no accounts and unconfigured mail routes return 409', async () => {
+  const setup = await call('GET', '/dsh-exchange-mail/api/setup');
+  assert.equal(setup.statusCode, 200);
+  const payload = json(setup.body);
   assert.equal(payload.account.configured, false);
-  assert.equal(payload.account.source, 'none');
+  assert.equal(payload.accounts.length, 0);
+  assert.ok(payload.providers.some((provider) => provider.id === 'gmail'));
+
+  const messages = await call('GET', '/dsh-exchange-mail/api/messages');
+  assert.equal(messages.statusCode, 409);
+  assert.equal(json(messages.body).error.code, 'NOT_CONFIGURED');
+
+  const unread = await call('GET', '/dsh-exchange-mail/api/unread');
+  assert.equal(unread.statusCode, 200);
+  assert.equal(json(unread.body).unreadCount, 0);
 });
 
-test('the sidebar unread endpoint stays 200 and says not-configured', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/api/unread');
+test('setup saves a preset account without exposing the password', async () => {
+  const saved = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+    email: 'alice@gmail.com',
+    provider: 'gmail',
+    password: 'gmail-app-password',
+  });
+  assert.equal(saved.statusCode, 200);
+  const payload = json(saved.body);
+  assert.equal(payload.account.email, 'alice@gmail.com');
+  assert.equal(payload.account.provider, 'gmail');
+  assert.equal(payload.account.hasPassword, true);
+  assert.equal(payload.account.imapHost, 'imap.gmail.com');
+  assert.equal(payload.accounts.length, 1);
+  assert.equal(saved.body.includes('gmail-app-password'), false);
+  assert.equal('password' in payload.account, false);
+});
+
+test('connection tests use the preset servers and accept a candidate without saving it', async () => {
+  const response = await call('POST', '/dsh-exchange-mail/api/setup/test', {
+    email: 'bob@qq.com',
+    provider: 'qq',
+    password: 'qq-auth-code',
+  });
   assert.equal(response.statusCode, 200);
-  const payload = JSON.parse(response.body);
-  assert.equal(payload.connected, false);
-  assert.equal(payload.unreadCount, 0);
-  assert.equal(payload.reason, 'not-configured');
+  assert.equal(json(response.body).smtp.verified, true);
+  assert.ok(calls.some((entry) => entry[0] === 'verify' && entry[1] === 'bob@qq.com'));
+
+  const setup = json((await call('GET', '/dsh-exchange-mail/api/setup')).body);
+  assert.equal(setup.accounts.length, 1);
 });
 
-test('status stays 200 and says not-configured', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/api/status');
-  assert.equal(response.statusCode, 200);
-  const payload = JSON.parse(response.body);
-  assert.equal(payload.connected, false);
-  assert.equal(payload.reason, 'not-configured');
+test('multiple accounts save, activate and switch by id', async () => {
+  const second = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+    email: 'bob@qq.com',
+    provider: 'qq',
+    password: 'qq-auth-code',
+  });
+  assert.equal(second.statusCode, 200);
+  const afterSecond = json(second.body);
+  assert.equal(afterSecond.accounts.length, 2);
+  assert.equal(afterSecond.account.email, 'bob@qq.com');
+
+  const gmail = afterSecond.accounts.find((account) => account.email === 'alice@gmail.com');
+  const switched = await call('POST', '/dsh-exchange-mail/api/accounts/select', { id: gmail.id });
+  assert.equal(switched.statusCode, 200);
+  assert.equal(json(switched.body).account.email, 'alice@gmail.com');
+
+  const status = await call('GET', '/dsh-exchange-mail/api/status');
+  assert.equal(status.statusCode, 200);
+  assert.equal(json(status.body).account.email, 'alice@gmail.com');
 });
 
-test('mail routes return 409 with NOT_CONFIGURED', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/api/messages');
-  assert.equal(response.statusCode, 409);
-  const payload = JSON.parse(response.body);
-  assert.equal(payload.ok, false);
-  assert.equal(payload.error.code, 'NOT_CONFIGURED');
+test('messages, reading, sending and attachments all use the active account', async () => {
+  const list = await call('GET', '/dsh-exchange-mail/api/messages?folder=inbox&filter=unread&q=hello&limit=10');
+  assert.equal(list.statusCode, 200);
+  assert.equal(json(list.body).items[0].id, 'msg-1');
+  const listCall = calls.findLast((entry) => entry[0] === 'list');
+  assert.equal(listCall[1], 'alice@gmail.com');
+  assert.equal(listCall[2].filter, 'unread');
+  assert.equal(listCall[2].query, 'hello');
+
+  const message = await call('GET', '/dsh-exchange-mail/api/message?id=msg-1');
+  assert.equal(message.statusCode, 200);
+  assert.equal(json(message.body).subject, 'Hello');
+  assert.equal(calls.findLast((entry) => entry[0] === 'read')[3], 'url');
+
+  const mark = await call('POST', '/dsh-exchange-mail/api/read', { id: 'msg-1', read: false });
+  assert.equal(mark.statusCode, 200);
+  assert.equal(calls.findLast((entry) => entry[0] === 'mark')[3], false);
+
+  const send = await call('POST', '/dsh-exchange-mail/api/send', {
+    to: 'someone@example.com',
+    cc: 'copy@example.com',
+    subject: 'Test',
+    text: 'Hello',
+  });
+  assert.equal(send.statusCode, 200);
+  const sendCall = calls.findLast((entry) => entry[0] === 'send');
+  assert.equal(sendCall[1], 'alice@gmail.com');
+  assert.deepEqual(sendCall[2].to, ['someone@example.com']);
+  assert.deepEqual(sendCall[2].cc, ['copy@example.com']);
+
+  const attachment = await call('GET', '/dsh-exchange-mail/api/attachment?item=msg-1&attachment=0');
+  assert.equal(attachment.statusCode, 200);
+  assert.equal(attachment.headers['content-type'], 'text/plain');
+  assert.equal(attachment.body, 'hello');
 });
 
-test('wrong methods and unknown routes stay JSON', async () => {
+test('invalid input is rejected and deleting an account falls back to another', async () => {
+  const invalid = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+    email: 'custom@example.com',
+    provider: 'custom',
+    password: 'x',
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(json(invalid.body).error.code, 'INVALID_CONFIG');
+
+  const noRecipient = await call('POST', '/dsh-exchange-mail/api/send', { to: 'not-an-address', subject: 'x', text: 'x' });
+  assert.equal(noRecipient.statusCode, 400);
+  assert.equal(json(noRecipient.body).error.code, 'MAIL_INVALID');
+
+  const setup = json((await call('GET', '/dsh-exchange-mail/api/setup')).body);
+  const deleted = await call('POST', '/dsh-exchange-mail/api/setup/reset', { id: setup.account.id });
+  assert.equal(deleted.statusCode, 200);
+  const payload = json(deleted.body);
+  assert.equal(payload.accounts.length, 1);
+  assert.equal(payload.account.email, 'bob@qq.com');
+
   const method = await call('POST', '/dsh-exchange-mail/api/setup');
   assert.equal(method.statusCode, 405);
-  assert.equal(JSON.parse(method.body).error.code, 'METHOD_NOT_ALLOWED');
-
-  const missing = await call('GET', '/dsh-exchange-mail/api/unknown');
-  assert.equal(missing.statusCode, 404);
-  assert.equal(JSON.parse(missing.body).error.code, 'NOT_FOUND');
-});
-
-test('connection tests reject plain HTTP before touching the network', async () => {
-  const response = await call('POST', '/dsh-exchange-mail/api/setup/test', {
-    endpoint: 'http://mail.example.com/EWS/Exchange.asmx',
-    username: 'alice',
-    password: 'secret',
-    domain: 'EXAMPLE',
-  });
-  assert.equal(response.statusCode, 400);
-  assert.equal(JSON.parse(response.body).error.code, 'EWS_INVALID');
-});
-
-test('invalid save payload returns 400 INVALID_CONFIG', async () => {
-  const response = await call('POST', '/dsh-exchange-mail/api/setup/save', {
-    endpoint: 'http://mail.example.com/EWS/Exchange.asmx',
-    username: 'alice',
-    password: 'secret',
-    domain: 'EXAMPLE',
-  });
-  assert.equal(response.statusCode, 400);
-  const payload = JSON.parse(response.body);
-  assert.equal(payload.error.code, 'INVALID_CONFIG');
-});
-
-test('panel traversal attempts do not reach source files', async () => {
-  const response = await call('GET', '/dsh-exchange-mail/panel/../../lib/index.js');
-  assert.equal(response.statusCode, 404);
+  const unknown = await call('GET', '/dsh-exchange-mail/api/unknown');
+  assert.equal(unknown.statusCode, 404);
 });

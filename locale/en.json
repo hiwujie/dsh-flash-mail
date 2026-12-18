@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "dsh-exchange-mail",
-    "description": "Exchange (EWS) mailbox in the DSH sidebar: read, search, send and download attachments, plus an agent CLI that uses the same local account.",
+    "description": "Exchange (EWS) and IMAP/SMTP mailboxes for DSH: provider presets, multiple accounts with a switcher, sidebar reading and sending, attachments and an agent CLI.",
     "detail": "detail/DETAIL.md"
   }
 }

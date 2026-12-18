@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Exchange 邮箱",
-    "description": "DSH 侧边栏里的 Exchange（EWS）邮箱：读信、搜索、写信、下载附件，并提供使用同一账号的 Agent CLI。",
+    "title": "DSH 邮箱",
+    "description": "DSH 的 Exchange（EWS）+ IMAP/SMTP 通用邮箱：服务商预设、多账号下拉切换、侧栏收发信、附件与 Agent CLI。",
     "detail": "detail/DETAIL.zh.md"
   }
 }

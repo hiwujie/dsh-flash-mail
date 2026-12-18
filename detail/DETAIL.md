@@ -1,83 +1,58 @@
 # dsh-exchange-mail
 
-An **Exchange** mailbox in the DSH sidebar: mail list, reader, composer, attachments, and a CLI that lets an agent work with the same account. Any Exchange or Exchange Online deployment that exposes EWS works; nothing is hard-coded to one company.
+A **Mail** entry in the DSH sidebar for **Exchange (EWS)** and **IMAP/SMTP** mailboxes. Save several accounts, switch them from the header, and use the same accounts from the panel and the agent CLI. Only the active mailbox is shown; nothing is aggregated.
 
 ## First run
 
 The panel opens on a setup card instead of an empty mailbox:
 
-- **Fields**: email address, EWS endpoint (`https://mail.company.com/EWS/Exchange.asmx`), NTLM domain, username, password, and an optional "skip certificate check" switch for internal CAs.
-- **Test connection** runs the NTLM handshake and reads inbox counters without saving anything.
-- **Save and open** stores the account in `~/.dsh-exchange-mail/config.json` (0600 on POSIX) and opens the mailbox.
-- **Gear** in the header reopens the card later; leaving the password empty keeps the stored one, and **Clear configuration** removes it after an in-app confirmation.
+- **Provider** — Gmail, QQ / Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo, Exchange (EWS), or custom IMAP/SMTP. Presets fill server hostnames and ports; the email domain suggests a provider, but Exchange must be chosen explicitly.
+- **IMAP/SMTP** — mailbox, password or authorization code, IMAP and SMTP hosts/ports, optional certificate-skip switch.
+- **Exchange** — EWS URL (`https://mail.company.com/EWS/Exchange.asmx`), NTLM domain, username and password.
+- **Test connection** verifies EWS or IMAP+SMTP without saving.
+- **Save and open** stores the account in `~/.dsh-exchange-mail/config.json` (`0600` on POSIX) and opens it.
+- The gear edits the current account; **Add another mailbox** adds one; **Delete this mailbox** removes only the current account. Leaving the password empty keeps the stored one. The header dropdown switches accounts.
 
-The same account can be created from the CLI with `mail.mjs setup --password-stdin`, which verifies before saving.
+A legacy single-Exchange config is migrated into the account list automatically on first read.
 
 ## Interface
 
-- **Folders**: Inbox, Sent, Drafts, Deleted Items. 30 messages per page; older pages load as you scroll.
-- **List**: unread dot, sender, subject, preview, attachment marker and time. All / Unread / Attachments and search run on the server.
-- **Reader**: subject, sender and time; the body is sanitized and typeset by the panel so it matches light and dark themes. Inline `cid:` images resolve through the attachment route, remote images load automatically, and failed images become a short placeholder.
-- **Attachments**: name, size and type; one click downloads with a live percentage and a saved state; a failure can be retried.
-- **Compose**: plain text or HTML (bold, italic, underline, list, link), CC, and a copy saved to Sent.
-- **Delete**: moves the message to Deleted Items; deleting from that folder is permanent. Both use the panel's own confirmation dialog.
-- **Unread badge**: exact server count; opening a message decrements it immediately and reconciles two seconds later.
-- **Sidebar badge**: the Mail icon in the Host sidebar shows the unread total; it updates from the panel after read/delete and polls every 60 seconds through a 45-second Host cache.
-- **Bilingual**: the sidebar label and the whole panel follow the Host language (Chinese / English).
-- **Mobile**: below 1024 px the list and reader become two views; selecting a message opens a full-width reader with a back button.
+- **Folders**: Inbox, Sent, Drafts, Deleted Items. IMAP prefers special-use flags and falls back to common folder names; EWS uses Exchange distinguished folders.
+- **List**: unread marker, sender, subject, preview, attachment marker and time. All / Unread / Attachments and search run on the server.
+- **Reader**: sender, subject and time; sanitized body, inline `cid:` images through the attachment route, automatic remote images, and a placeholder for broken images.
+- **Attachments**: name, size and type; click to download with live progress and retry.
+- **Compose**: plain text or HTML with CC. Exchange saves to Sent; IMAP delivery to Sent depends on the provider.
+- **Delete**: move to Deleted; deleting from Deleted is permanent (EWS) or hard delete (IMAP), with an in-app confirmation.
+- **Unread badge**: active-account inbox count in the Host sidebar; the panel pushes changes after read/delete and the Host polls a 45-second cached endpoint every 60 seconds.
+- **Bilingual and responsive**: follows the Host language and theme; narrow screens switch between list and reader with a back button.
 
-## Keyboard
+## Agent CLI
 
-| Keys | Action |
-| --- | --- |
-| `/` | Focus search |
-| `Esc` | Close the composer or the active dialog |
-| `Enter` in setup | Save and enter |
+`scripts/mail.mjs` exposes the same operations:
 
-## CLI
+- `accounts`, `use <id|email>`
+- `setup --provider ... --password-stdin` (Exchange also takes `--endpoint`, `--domain`, `--username`)
+- `config`, `status`
+- `list`, `read`, `send`, `download`, `mark`, `delete`
+- `--account <id|email>`, `--json`, `--lang zh|en`
 
-`scripts/mail.mjs` mirrors the panel for terminals and agents:
+The Host registers `DSH_EXCHANGE_MAIL_CLI` / `DSH_EXCHANGE_MAIL_CONFIG` and injects a short usage note into the agent context.
 
-- `setup`, `config`, `status`
-- `list --folder --limit --offset --filter --query`
-- `read --id [--html] [--inline]`
-- `send --to --cc --subject --text | --html | --html-file | --stdin`
-- `download --item --attachment --out`
-- `mark --id [--unread]`
-- `delete --id [--hard]`
+## Configuration
 
-Every command accepts `--json`; `--lang zh|en` or `LANG` selects the CLI language. The Host registers `DSH_EXCHANGE_MAIL_CLI` and injects a short usage note, so an agent can discover the CLI, configure the account and work with mail on its own.
+The file is `~/.dsh-exchange-mail/config.json`; `EXCHANGE_MAIL_HOME` moves it. Stored account lists and the active account are private to the local profile; the API returns only masked addresses and `hasPassword`.
 
-## Configuration precedence
+For headless Exchange use, `EXCHANGE_MAIL_ENDPOINT`, `EXCHANGE_MAIL_USERNAME`, `EXCHANGE_MAIL_PASSWORD`, `EXCHANGE_MAIL_DOMAIN`, `EXCHANGE_MAIL_EMAIL`, `EXCHANGE_MAIL_DISPLAY_NAME` and `EXCHANGE_MAIL_INSECURE_TLS` override the active Exchange account. `EXCHANGE_MAIL_PASSWORD` is also read by CLI `setup`.
 
-Environment variables win over the stored file:
+## Security and limits
 
-| Variable | Meaning |
-| --- | --- |
-| `EXCHANGE_MAIL_ENDPOINT` | EWS endpoint (must be `https://`) |
-| `EXCHANGE_MAIL_USERNAME` | Login name (`user` or `DOMAIN\user`) |
-| `EXCHANGE_MAIL_PASSWORD` | Password |
-| `EXCHANGE_MAIL_DOMAIN` | NTLM domain |
-| `EXCHANGE_MAIL_EMAIL` | Display address |
-| `EXCHANGE_MAIL_DISPLAY_NAME` | Display name |
-| `EXCHANGE_MAIL_INSECURE_TLS` | `true` skips certificate verification |
-| `EXCHANGE_MAIL_HOME` | Config directory instead of `~/.dsh-exchange-mail` |
-
-## Implementation notes
-
-- Pure Node: NTLMv2 and SOAP are implemented in-tree, with no Python or native modules.
-- NTLM is connection-bound, so every call performs the handshake over a pinned single-socket keep-alive connection and forces HTTP/1.1.
-- Message bodies are sanitized: scripts, styles, SVG/MathML, event handlers and `javascript:` links are removed before rendering.
-- `/dsh-exchange-mail/api/*` requires the Host session; the panel is a same-origin page and the API rejects requests without it.
-- Attachments and inline images are served through that authenticated route and cached in memory for ten minutes.
-
-## Limits
-
-- Drafts are read-only; sending has no attachment support yet.
-- Search covers subject and sender only.
-- No calendar, shared mailbox or delegate access.
-- Each request performs a fresh NTLM handshake (roughly 100–200 ms on a LAN).
-- Remote images in message bodies can act as tracking pixels; they load automatically.
+- `/dsh-exchange-mail/api/*` requires the Host session. Exchange is HTTPS-only; IMAP/SMTP require TLS/STARTTLS. `insecureTls` only skips certificate verification.
+- Message HTML is sanitized before rendering; scripts, styles, SVG/MathML, forms, event attributes and `javascript:` links are removed.
+- Remote images can be tracking pixels.
+- Attachments are cached in process memory for ten minutes, 32 MB total, keyed by account.
+- No OAuth2 / Modern Auth, no calendar/shared mailboxes, no cross-account aggregation.
+- Drafts are read-only; outgoing attachments are not supported; search covers subject and sender only.
+- IMAP attachment filtering reads BODYSTRUCTURE and can be slow on huge mailboxes.
 
 ## License
 

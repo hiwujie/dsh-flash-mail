@@ -1,81 +1,76 @@
 # Architecture
 
-`dsh-exchange-mail` is a single DSH bundle with three surfaces over one EWS client:
+`dsh-exchange-mail` is one DSH bundle with three surfaces over two mail transports:
 
-1. A sidebar panel served as a plain same-origin page.
-2. A JSON API under `/dsh-exchange-mail/api/*` for that panel.
+1. A sidebar panel served as a same-origin page.
+2. A JSON API under `/dsh-exchange-mail/api/*`.
 3. A CLI (`scripts/mail.mjs`) for terminals and agents.
 
-There is no build step and no runtime dependency. The package ships runnable ESM and browser JavaScript.
+Exchange accounts use EWS + NTLMv2; every other provider uses IMAP/SMTP. The account list and the active-account switch are shared by all three surfaces; views never aggregate mailboxes.
 
 ## Module map
 
 | File | Role |
 | --- | --- |
-| `lib/index.js` | Host entry: registers the prefix, the Host-session check, the agent note and `DSH_EXCHANGE_MAIL_CLI`. |
-| `lib/api.js` | HTTP layer: static panel assets, setup/status/mail routes, attachment cache, CSP. |
-| `lib/config.js` | Account store: `~/.dsh-exchange-mail/config.json` (0600), `EXCHANGE_MAIL_*` overrides, atomic writes. |
-| `lib/ews.js` | EWS SOAP calls and the NTLM handshake. |
-| `lib/ntlm.js` | NTLM Type 1/2/3 messages (NTLMv2). |
-| `lib/md4.js` | MD4 for the NT hash; Node's OpenSSL 3 no longer exposes it. |
-| `lib/xml.js` | Minimal namespace-tolerant XML parser and escaper. |
-| `lib/errors.js` | Stable error codes and the HTTP error envelope. |
+| `lib/index.js` | Host entry: registers the prefix, Host-session check, agent note and `DSH_EXCHANGE_MAIL_CLI`. |
+| `lib/api.js` | HTTP layer: panel assets, account/setup/mail routes, unread cache, CSP. |
+| `lib/config.js` | Multi-account store: `config.json` (0600), legacy Exchange migration, `EXCHANGE_MAIL_*` overrides. |
+| `lib/providers.js` | Provider presets: Exchange (EWS) and IMAP/SMTP hostnames, ports, domains. |
+| `lib/mail.js` | Unified dispatch: chooses EWS or IMAP/SMTP by account kind. |
+| `lib/ews.js` | EWS SOAP calls and the NTLM handshake; also wraps EWS message ids per account. |
+| `lib/imap.js` | IMAP reading, SMTP sending, MIME parsing, attachments and UIDVALIDITY-bound ids. |
+| `lib/ntlm.js` / `lib/md4.js` | NTLMv2 Type 1/2/3 and MD4 for the NT hash. |
+| `lib/xml.js` | Minimal namespace-tolerant XML parser. |
+| `lib/errors.js` | Stable error codes, HTTP status mapping, protocol/network/TLS classification. |
 | `lib/cli-i18n.js` | CLI dictionary and locale detection. |
-| `lib/client.js` | Browser-side sidebar entry; mounts the panel iframe and forwards theme/language. |
-| `public/index.html` | Panel markup. |
-| `public/mail.css` | Panel design tokens and layout. |
-| `public/i18n.js` | Chinese/English dictionary and static-text binder. |
-| `public/mail.js` | Panel runtime: list, reader, composer, setup, dialogs, attachments. |
+| `lib/client.js` | Browser sidebar entry; mounts the panel iframe, forwards theme/language, renders the unread badge. |
+| `public/` | Panel HTML/CSS/runtime with account switcher, provider picker and setup wizard. |
 
-## NTLM and EWS
+## Account model and migration
 
-NTLM authenticates a TCP/TLS connection, not an individual request. The client therefore pins a single keep-alive socket (`maxSockets: 1`), forces HTTP/1.1 and performs the handshake per logical call:
+`config.json` holds `{configVersion: 2, activeId, accounts: [...]}`. Accounts are either:
 
-1. Send `Authorization: NTLM <Type 1>` with an empty body.
-2. Read the `WWW-Authenticate: NTLM <Type 2>` challenge.
-3. Build the Type 3 message with NTLMv2: MD4 password hash, HMAC-MD5 of `UPPER(user) + domain`, a random client challenge and the server's `AV_TIMESTAMP` when present.
-4. Re-send the SOAP body on the same socket.
+- `provider: "exchange"` with `endpoint`, `username`, `domain`, `password`, `insecureTls`;
+- an IMAP provider (`gmail`, `qq`, `163`, `126`, `yeah`, `outlook`, `icloud`, `yahoo`, `custom`) with `imapHost`, `imapPort`, `imapSecure`, `smtpHost`, `smtpPort`, `smtpSecure`, `password`, `insecureTls`.
 
-Every call creates a fresh agent and destroys it afterwards. This keeps the code simple and avoids a shared mutable authentication state between accounts; the cost is a new handshake per request (roughly 100–200 ms on a LAN).
+A legacy single-Exchange file (endpoint/username/password/domain) is detected on first read, converted to one Exchange account and written back as version 2. Environment `EXCHANGE_MAIL_*` values override the active Exchange account in memory and are never written to the file. Passwords are never returned by the API; only `hasPassword` and masked values leave the store.
 
-SOAP responses are parsed with the in-tree XML parser. Namespace prefixes are stripped, so callers match local names. `ResponseClass` values other than `Success` and SOAP faults become `MailError` values.
+Saving edits by id (or by email+provider for IMAP); a missing password keeps the stored one. New or saved accounts become active. Deleting the active account falls back to the first remaining account.
+
+## EWS path
+
+NTLM authenticates a TCP/TLS connection, so the EWS client pins one keep-alive socket (`maxSockets: 1`), forces HTTP/1.1, performs Type 1 → Type 2 → Type 3 on the same socket, then sends the SOAP body. Each logical call creates and destroys its agent. EWS message ids are wrapped in `ews:<base64url({a: accountId, i: rawId})>` and validated against the active account before use.
+
+## IMAP/SMTP path
+
+- `imapflow` connects with implicit TLS on 993 and STARTTLS otherwise; `nodemailer` uses implicit TLS on 465 and STARTTLS otherwise.
+- Folders prefer special-use flags, then common names (Sent/已发送, Drafts/草稿, Trash/已删除, …).
+- Search and unread/attachment filters run on the server. Attachment filtering reads BODYSTRUCTURE.
+- Message ids encode `{accountId, folder, uid, uidValidity}`; operations reject a different account or a changed UIDVALIDITY.
+- Full messages are limited to 50 MB; `mailparser` parses MIME. Attachments are cached in memory for ten minutes (32 MB cap, keyed by account).
+- SMTP sends plain text or HTML with CC. The plugin does not append a Sent copy, because Gmail and others save automatically and a duplicate is worse than letting the provider decide.
 
 ## HTTP surface
 
-The Host adapter registers one prefix, `/dsh-exchange-mail`. The panel is public HTML; every path under `/dsh-exchange-mail/api/` calls `ctx.connection.requestRejection` first and returns its status when the request has no Host session.
+Every `/dsh-exchange-mail/api/*` request calls `ctx.connection.requestRejection`; panel HTML is public. The API sends no CORS headers, uses `cache-control: no-store` and `x-content-type-options: nosniff`, and serves HTML with a restrictive CSP. Account selection is `POST /api/accounts/select`; all later mail routes resolve the active account.
 
-The panel and API are same-origin. The API sends no CORS headers, sets `cache-control: no-store` and `x-content-type-options: nosniff`, and serves the HTML with a restrictive CSP (`frame-ancestors 'self'`, no inline scripts). Remote images are allowed because message bodies need them; `referrer-policy: no-referrer` prevents leaking the Host URL.
+The sidebar unread badge polls `/api/unread`, which caches per account for 45 seconds and shares in-flight reads; read/delete and account save/reset invalidate it. The panel also posts immediate counts to the Host after read/delete.
 
-## Account storage
+## Errors
 
-`lib/config.js` resolves paths lazily, so `EXCHANGE_MAIL_HOME` can be set before the first call. Environment variables win over the file. Saving writes a temporary file with mode 0600, then renames it over the target, then applies `chmod` again. `publicAccount()` never returns the password; the panel and CLI only receive a `hasPassword` flag and masked values.
-
-The CLI has to read the same account without the Host process, so a file is the portable store. A container can skip the file entirely and use `EXCHANGE_MAIL_*` variables.
-
-## Panel
-
-The Host mounts `public/index.html` in an iframe. `lib/client.js` passes the current theme and language as query parameters, then forwards changes with `postMessage`. The panel uses `public/i18n.js` for all visible text and re-renders dynamic sections when the language changes.
-
-The Host sidebar icon polls `/api/unread` every 60 seconds through a 45-second server cache; reading or deleting invalidates that cache. The panel also posts its immediate unread count to the Host after read/delete, so the sidebar badge does not wait for the next poll.
-
-Message bodies are rendered into the panel DOM after sanitizing: scripts, styles, SVG/MathML, forms, media, event attributes, presentational colors, `class`, `id`, `srcset` and `javascript:` links are removed. Links open in a new tab with `noopener noreferrer`. Remote images are kept; broken images become a short placeholder after an error or a 12-second timeout.
-
-Destructive actions and the link prompt use `openDialog()`, an in-app modal built on the panel's own markup. Native `confirm()` / `prompt()` are not used.
-
-## Failure model
-
-`MailError` carries a stable code such as `NOT_CONFIGURED`, `EWS_CREDENTIALS`, `EWS_TIMEOUT` or `EWS_INVALID`. The panel and CLI translate codes into their active language; an unknown code falls back to the server message. HTTP status codes are mapped in `lib/errors.js`, so a missing account is `409`, rejected credentials `401`, a missing item `404`, and an unreachable endpoint `502`.
+`MailError` carries stable codes: `EWS_*` for Exchange, `MAIL_*`/`IMAP_ERROR`/`SMTP_ERROR` for IMAP/SMTP, `AUTH_FAILED`, `ACCOUNT_NOT_FOUND`, `MESSAGE_NOT_FOUND`, `FOLDER_NOT_FOUND`, `NOT_CONFIGURED`, `MAIL_INVALID`. The panel and CLI translate by code; HTTP statuses map in `lib/errors.js`.
 
 ## Tests
 
 `npm test` uses Node's built-in runner:
 
-- NTLM test vectors and synthesized Type 2 messages.
-- SOAP parsing, XML escaping and fault extraction.
-- EWS request shape, pagination clamping and response parsing.
-- Config storage, mode 0600, environment precedence and malformed files.
-- API routing, CSP, method handling, traversal and error envelopes.
-- Dictionary parity, panel string keys and the no-native-dialog rule.
-- CLI help, version, config and error output.
+- NTLM vectors, SOAP parsing and EWS request shapes.
+- IMAP helpers: ids, BODYSTRUCTURE attachment detection, folder resolution, error classification.
+- Provider presets and domain inference.
+- Multi-account config, legacy migration, env overrides, 0600 file, password retention.
+- API routes, account switching, unread cache, CSP, auth guard and error envelopes.
+- Panel dictionary parity, static string keys and no-native-dialog rule.
+- Unified service EWS id wrapping and client unread badge rendering.
+- CLI setup for both Exchange and IMAP, account switching and errors.
 
-`npm run verify` adds manifest, locale, detail, icon, screenshot and repository-hygiene checks.
+`npm run verify` adds manifest, locale, provider-hint, dependency, detail, icon, screenshot and repository-hygiene checks.

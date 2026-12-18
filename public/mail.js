@@ -31,15 +31,27 @@
     total: 0,
     selectedId: '',
     account: null,
+    accounts: [],
+    activeId: '',
+    providers: [],
     connected: false,
     unread: 0,
     syncedAt: '',
     status: null,
     setupAccount: null,
+    setupMode: 'add',
+    setupProvider: 'gmail',
+    providerTouched: false,
     message: null,
     loading: false,
     loadingMore: false,
     hasMore: true,
+    epoch: 0,
+    listEpoch: 0,
+    readEpoch: 0,
+    reloadSeq: 0,
+    listError: null,
+    setupTestSeq: 0,
   };
 
   const $ = (selector) => document.querySelector(selector);
@@ -236,7 +248,7 @@
           event.preventDefault();
           event.stopPropagation();
           close(null);
-        } else if (event.key === 'Enter') {
+        } else if (event.key === 'Enter' && !inputNode.hidden && event.target === inputNode) {
           event.preventDefault();
           event.stopPropagation();
           onConfirm();
@@ -248,7 +260,7 @@
       cancelNode.addEventListener('click', onCancel);
       root.addEventListener('click', onBackdrop);
       document.addEventListener('keydown', onKeyDown, true);
-      (inputNode.hidden ? confirmNode : inputNode).focus();
+      (inputNode.hidden ? (danger ? cancelNode : confirmNode) : inputNode).focus();
     });
   }
 
@@ -257,15 +269,17 @@
     const safe = status || { account: {}, connected: false, unreadCount: 0 };
     state.status = safe;
     state.account = safe.account || {};
+    const protocol = state.account.kind === 'ews' ? 'EWS' : 'IMAP';
+    $('#protocol-label').textContent = protocol === 'EWS' ? 'EWS · NTLM' : 'IMAP · SMTP';
     state.connected = Boolean(safe.connected);
     state.syncedAt = safe.syncedAt || '';
     const email = state.account.email || '';
     if (!state.account.configured) {
       $('#account-line').textContent = t('app.notConfigured');
     } else if (state.connected) {
-      $('#account-line').textContent = t('app.connected', { email });
+      $('#account-line').textContent = t('app.connected', { protocol });
     } else {
-      $('#account-line').textContent = t('app.connectionFailed', { email });
+      $('#account-line').textContent = t('app.connectionFailed', { protocol });
     }
     if (safe.connected || !state.account.configured) state.unread = Number(safe.unreadCount || 0);
     $('#account-state').textContent = state.connected ? t('folders.connected') : t('folders.disconnected');
@@ -273,6 +287,7 @@
     renderUnreadBadge();
     $('#env-user').textContent = email || t('folders.notConfigured');
     $('#sync-time').textContent = safe.syncedAt ? formatTime(safe.syncedAt) : '—';
+    renderAccountSwitcher();
   }
 
   // The sidebar badge lives in the Host page; forward the shared count so it
@@ -302,11 +317,13 @@
   // Decrement locally for instant feedback, then reconcile with the server so
   // multi-device reads stay accurate.
   let unreadReconcileTimer = 0;
-  function markOneRead() {
+  function markOneRead(epoch = state.epoch) {
+    if (epoch !== state.epoch) return;
     state.unread = Math.max(0, Number(state.unread || 0) - 1);
     renderUnreadBadge();
     clearTimeout(unreadReconcileTimer);
     unreadReconcileTimer = setTimeout(() => {
+      if (epoch !== state.epoch) return;
       if (!demo) loadStatus().catch(() => {});
     }, 2000);
   }
@@ -339,13 +356,17 @@
     const subject = el('div', 'subject');
     subject.append(el('span', '', item.subject || t('list.noSubject')));
     if (item.hasAttachments) subject.append(icon('i-clip'));
-    const snippet = el('div', 'snippet', (item.preview || '').replace(/\s+/g, ' ').trim());
-    meta.append(line1, subject, snippet);
+    meta.append(line1, subject);
+    const preview = (item.preview || '').replace(/\s+/g, ' ').trim();
+    if (preview) meta.append(el('div', 'snippet', preview));
     const right = el('div', 'right', formatTime(item.receivedAt));
     row.append(mark, avatar, meta, right);
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
-    row.setAttribute('aria-label', `${sender} — ${item.subject || t('list.noSubject')}`);
+    const rowParts = [sender, item.subject || t('list.noSubject')];
+    if (!item.isRead) rowParts.push(t('list.unread'));
+    if (item.hasAttachments) rowParts.push(t('list.attach'));
+    row.setAttribute('aria-label', rowParts.join(', '));
     const open = () => selectMessage(item.id).catch((error) => toast(localizeError(error), true));
     row.addEventListener('click', open);
     row.addEventListener('keydown', (event) => {
@@ -370,22 +391,54 @@
     const foot = $('#listfoot');
     const text = $('#listfoot-text');
     const spin = foot.querySelector('.spin');
+    const retry = $('#listfoot-retry');
     if (state.loading || state.loadingMore) {
       spin?.removeAttribute('hidden');
+      retry.hidden = true;
       text.textContent = state.loading ? t('list.loading') : t('list.loadingMore');
       return;
     }
     spin?.setAttribute('hidden', '');
+    if (state.listError) {
+      retry.hidden = !state.items.length;
+      text.textContent = state.items.length ? localizeError(state.listError) : '';
+      return;
+    }
+    retry.hidden = true;
     text.textContent = state.hasMore
       ? t('list.summaryMore', { total: state.total, loaded: state.items.length })
       : t('list.summaryDone', { total: state.total });
+  }
+
+  function errorState(error) {
+    const empty = el('div', 'empty error');
+    empty.setAttribute('role', 'alert');
+    const inner = el('div');
+    inner.append(
+      el('strong', '', t('list.errorTitle')),
+      el('div', '', t('list.errorHint')),
+      el('div', 'error-detail', localizeError(error)),
+    );
+    const actions = el('div', 'error-actions');
+    const retry = el('button', 'btn primary');
+    retry.type = 'button';
+    retry.textContent = t('list.retry');
+    retry.addEventListener('click', () => reloadMailbox());
+    const settings = el('button', 'btn');
+    settings.type = 'button';
+    settings.textContent = t('list.errorSettings');
+    settings.addEventListener('click', () => showSetup(state.account || {}, { mode: state.account?.configured ? 'edit' : 'add' }));
+    actions.append(retry, settings);
+    inner.append(actions);
+    empty.append(inner);
+    return empty;
   }
 
   function renderList({ appendFrom = -1 } = {}) {
     const list = $('#list');
     if (appendFrom < 0) {
       list.replaceChildren();
-      if (!state.items.length) list.append(emptyState());
+      if (!state.items.length) list.append(state.listError ? errorState(state.listError) : emptyState());
       for (const item of state.items) list.append(renderRow(item));
     } else {
       for (const item of state.items.slice(appendFrom)) list.append(renderRow(item));
@@ -395,6 +448,7 @@
 
   async function loadList({ reset = true } = {}) {
     if (reset) {
+      state.listEpoch += 1;
       state.loading = true;
       state.loadingMore = false;
       state.items = [];
@@ -402,15 +456,17 @@
       state.hasMore = true;
       skeleton();
     } else {
-      if (!state.hasMore || state.loading || state.loadingMore) return;
+      if (!state.hasMore || state.loading || state.loadingMore || state.listError) return false;
       state.loadingMore = true;
-      renderFoot();
     }
-
+    state.listError = null;
+    renderFoot();
+    const listEpoch = state.listEpoch;
     const before = state.items.length;
     try {
       if (demo) {
         await new Promise((resolve) => setTimeout(resolve, 160));
+        if (listEpoch !== state.listEpoch) return false;
         const all = demoMessages().filter((item) => demoMatches(item));
         state.items = state.items.concat(all.slice(before, before + PAGE_SIZE));
         state.total = all.length;
@@ -423,6 +479,7 @@
           limit: String(PAGE_SIZE),
         });
         const result = await api(`messages?${query}`);
+        if (listEpoch !== state.listEpoch) return false;
         state.items = state.items.concat(result.items || []);
         state.total = Number(result.total ?? state.items.length);
       }
@@ -432,23 +489,27 @@
       renderList({ appendFrom: reset ? -1 : before });
       // Fill the viewport when the first page is shorter than the list area.
       requestAnimationFrame(maybeLoadMore);
+      return true;
     } catch (error) {
+      if (listEpoch !== state.listEpoch) return false;
       state.loading = false;
       state.loadingMore = false;
+      state.listError = error;
       if (reset) {
         state.items = [];
+        state.total = 0;
+        state.hasMore = false;
         renderList();
       } else {
         renderFoot();
       }
-      $('#listfoot-text').textContent = localizeError(error);
-      if (!demo) toast(localizeError(error), true);
+      return false;
     }
   }
 
   function maybeLoadMore() {
     const list = $('#list');
-    if (!list || !state.hasMore || state.loading || state.loadingMore) return;
+    if (!list || !state.hasMore || state.loading || state.loadingMore || state.listError) return;
     if (list.scrollTop + list.clientHeight >= list.scrollHeight - 240) loadList({ reset: false });
   }
 
@@ -470,6 +531,7 @@
   }
 
   function resetReader(message = t('reader.selectTitle')) {
+    state.readEpoch += 1;
     const reader = $('#reader');
     reader.classList.add('empty-reader');
     reader.replaceChildren(el('div', 'reader-empty', message));
@@ -549,8 +611,9 @@
     deleteButton.addEventListener('click', () => deleteMessage(message, deleteButton));
     foot.append(replyButton, forwardButton, deleteButton, el('span', 'spacer'));
     const pill = el('span', 'pill green');
-    pill.append(el('i', 'dot'), document.createTextNode(t('reader.connected')));
-    foot.append(pill, el('span', 'hint', t('reader.footer')));
+    const protocol = state.account?.kind === 'ews' ? 'EWS' : 'IMAP';
+    pill.append(el('i', 'dot'), document.createTextNode(t('reader.connected', { protocol })));
+    foot.append(pill, el('span', 'hint', t('reader.footer', { protocol })));
 
     reader.append(head, body, foot);
   }
@@ -667,6 +730,7 @@
   // Attachments can be tens of MB, so stream them with a progress percentage and allow retry.
   async function downloadAttachment(file, button, label, itemId) {
     if (button.dataset.busy === '1') return;
+    const accountEpoch = state.epoch;
     button.dataset.busy = '1';
     button.disabled = true;
     label.className = 'attach-state busy';
@@ -676,7 +740,19 @@
       url.searchParams.set('item', itemId);
       url.searchParams.set('attachment', file.id);
       const response = await fetch(url, { cache: 'no-store' });
-      if (!response.ok) throw new Error(t('error.UNKNOWN', { status: response.status }));
+      if (!response.ok) {
+        let payload = null;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+        const error = new Error(payload?.error?.message || t('error.UNKNOWN', { status: response.status }));
+        error.code = payload?.error?.code || 'HTTP';
+        error.status = response.status;
+        throw error;
+      }
+      if (accountEpoch !== state.epoch) return;
       const total = Number(response.headers.get('content-length') || file.size || 0);
       const chunks = [];
       let received = 0;
@@ -684,6 +760,10 @@
         const reader = response.body.getReader();
         for (;;) {
           const { done, value } = await reader.read();
+          if (accountEpoch !== state.epoch) {
+            reader.cancel().catch(() => {});
+            return;
+          }
           if (done) break;
           chunks.push(value);
           received += value.length;
@@ -693,6 +773,7 @@
         chunks.push(new Uint8Array(await response.arrayBuffer()));
         received = chunks[0].length;
       }
+      if (accountEpoch !== state.epoch) return;
       const blob = new Blob(chunks, { type: file.contentType || 'application/octet-stream' });
       const href = URL.createObjectURL(blob);
       const anchor = document.createElement('a');
@@ -706,6 +787,7 @@
       label.textContent = t('reader.saved', { size: formatSize(received) });
       toast(t('reader.downloaded', { name: file.name || 'attachment' }));
     } catch (error) {
+      if (accountEpoch !== state.epoch) return;
       label.className = 'attach-state failed';
       label.textContent = t('reader.retry');
       toast(t('reader.downloadFailed', { message: localizeError(error) }), true);
@@ -717,6 +799,8 @@
 
   async function selectMessage(id) {
     if (state.selectedId === id) return;
+    const accountEpoch = state.epoch;
+    const readEpoch = ++state.readEpoch;
     state.selectedId = id;
     renderList();
     const reader = $('#reader');
@@ -726,6 +810,7 @@
       const message = demo
         ? demoMessages().find((item) => item.id === id) || demoMessages()[0]
         : await api(`message?id=${encodeURIComponent(id)}`);
+      if (readEpoch !== state.readEpoch) return;
       renderReader(message);
       showReader();
       const item = state.items.find((entry) => entry.id === id);
@@ -736,10 +821,13 @@
           state.total = Math.max(0, state.total - 1);
         }
         renderList();
-        if (!demo) api('read', { method: 'POST', body: JSON.stringify({ id }) }).then(markOneRead).catch(() => {});
-        else markOneRead();
+        if (!demo) api('read', { method: 'POST', body: JSON.stringify({ id }) }).then(() => markOneRead(accountEpoch)).catch(() => {});
+        else markOneRead(accountEpoch);
       }
     } catch (error) {
+      if (readEpoch !== state.readEpoch) return;
+      state.selectedId = '';
+      renderList();
       reader.replaceChildren(el('div', 'reader-empty', localizeError(error)));
       toast(localizeError(error), true);
     }
@@ -791,6 +879,7 @@
     $('#c-cc').value = prefill.cc ?? '';
     $('#c-subject').value = prefill.subject ?? '';
     $('#c-body').value = prefill.text ?? '';
+    $('#compose-account').textContent = state.account?.email || 'IMAP / SMTP';
     $('#composer').hidden = false;
     $('#c-hint').textContent = t('compose.sendHint');
     ($('#c-to').value ? $('#c-subject') : $('#c-to')).focus();
@@ -883,7 +972,7 @@
     return String(raw || '')
       .split(/[,，;；\s]+/)
       .map((value) => value.trim())
-      .filter((value) => value && value.includes('@'));
+      .filter((value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
   }
 
   $('#star-project').addEventListener('click', () => {
@@ -945,13 +1034,18 @@
   // ---- Navigation ----------------------------------------------------------
   document.querySelectorAll('[data-folder]').forEach((button) => {
     button.addEventListener('click', () => {
-      document.querySelectorAll('[data-folder]').forEach((node) => node.classList.toggle('on', node === button));
+      document.querySelectorAll('[data-folder]').forEach((node) => {
+        node.classList.toggle('on', node === button);
+        if (node === button) node.setAttribute('aria-current', 'page');
+        else node.removeAttribute('aria-current');
+      });
       state.folder = button.dataset.folder;
       state.items = [];
       state.selectedId = '';
       state.message = null;
       state.query = '';
       $('#search').value = '';
+      clearTimeout(searchTimer);
       showList();
       resetReader();
       loadList();
@@ -961,7 +1055,10 @@
   document.querySelectorAll('[data-filter]').forEach((button) => {
     button.addEventListener('click', () => {
       if (state.filter === button.dataset.filter) return;
-      document.querySelectorAll('[data-filter]').forEach((node) => node.classList.toggle('on', node === button));
+      document.querySelectorAll('[data-filter]').forEach((node) => {
+        node.classList.toggle('on', node === button);
+        node.setAttribute('aria-pressed', String(node === button));
+      });
       state.filter = button.dataset.filter;
       state.selectedId = '';
       state.message = null;
@@ -972,6 +1069,7 @@
   });
 
   $('#list').addEventListener('scroll', () => requestAnimationFrame(maybeLoadMore), { passive: true });
+  $('#listfoot-retry').addEventListener('click', () => loadList({ reset: true }));
 
   let searchTimer = 0;
   $('#search').addEventListener('input', (event) => {
@@ -988,32 +1086,79 @@
   });
 
   $('#refresh').addEventListener('click', async () => {
-    await loadStatus();
-    await loadList();
-    toast(t('toast.synced'));
+    const button = $('#refresh');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const setup = await api('setup');
+      const switched = setup.activeId !== state.activeId;
+      applySetupPayload(setup);
+      if (switched) resetMailboxView();
+      if (!setup.account?.configured) {
+        showSetup(setup.account || {}, { mode: setup.account?.id ? 'edit' : 'add' });
+        return;
+      }
+      const ok = await reloadMailbox();
+      if (switched) toast(t('toast.switched', { email: setup.account?.email || '' }));
+      else if (ok) toast(t('toast.synced'));
+    } catch (error) {
+      toast(localizeError(error), true);
+    } finally {
+      button.disabled = false;
+    }
   });
 
   async function loadStatus() {
+    const epoch = state.epoch;
     if (demo) {
       renderAccount({
-        account: { configured: true, email: 'demo@example.com' },
+        account: state.account || { configured: true, email: 'demo@example.com', providerLabel: 'Gmail' },
         connected: true,
         unreadCount: 2,
         syncedAt: new Date().toISOString(),
       });
-      return;
+      return { ok: true };
     }
     try {
       const status = await api('status');
+      if (epoch !== state.epoch) return { ok: false, stale: true };
       renderAccount(status);
       if (!status.account.configured) {
         $('#list').replaceChildren(el('div', 'empty', t('app.notConfigured')));
         $('#listfoot-text').textContent = t('app.waiting');
+        return { ok: false, notConfigured: true };
       }
+      return { ok: true };
     } catch (error) {
+      if (epoch !== state.epoch) return { ok: false, stale: true };
       renderAccount({ account: state.account || { configured: true, email: '' }, connected: false, unreadCount: 0 });
       $('#account-line').textContent = t('setup.connectionFailed', { message: localizeError(error) });
+      return { ok: false, error };
     }
+  }
+
+  async function reloadMailbox() {
+    const seq = ++state.reloadSeq;
+    const epoch = state.epoch;
+    const result = await loadStatus();
+    if (result.stale || epoch !== state.epoch || seq !== state.reloadSeq) return false;
+    if (result.notConfigured) return false;
+    if (!result.ok) {
+      setListError(result.error);
+      return false;
+    }
+    return await loadList();
+  }
+
+  function setListError(error) {
+    state.listEpoch += 1;
+    state.listError = error;
+    state.loading = false;
+    state.loadingMore = false;
+    state.items = [];
+    state.total = 0;
+    state.hasMore = false;
+    renderList();
   }
 
   // ---- Demo data (?demo=1, preview only, never touches a real mailbox) -----
@@ -1103,13 +1248,13 @@
           body: '请在周五前确认本季度邮箱与共享目录的访问权限。',
         },
         {
-          subject: '午餐分享：EWS 迁移笔记',
-          preview: '下周三中午分享 EWS 调用与 NTLM 认证的踩坑记录……',
+          subject: '午餐分享：IMAP 迁移笔记',
+          preview: '下周三中午分享 IMAP/SMTP 客户端兼容性的踩坑记录……',
           from: { name: '平台组', email: 'platform@example.com' },
           hasAttachments: false,
           isRead: true,
           bodyType: 'Text',
-          body: '下周三中午分享 EWS 调用与 NTLM 认证的踩坑记录。',
+          body: '下周三中午分享 IMAP/SMTP 客户端兼容性的踩坑记录。',
         },
         {
           subject: '报销单已生成',
@@ -1215,13 +1360,13 @@
         body: 'Please confirm mailbox and shared-folder access for your team by Friday.',
       },
       {
-        subject: 'Lunch & learn: EWS migration notes',
-        preview: 'Next Wednesday at noon: notes from the EWS and NTLM migration…',
+        subject: 'Lunch & learn: IMAP migration notes',
+        preview: 'Next Wednesday at noon: notes from the IMAP/SMTP migration…',
         from: { name: 'Platform', email: 'platform@example.com' },
         hasAttachments: false,
         isRead: true,
         bodyType: 'Text',
-        body: 'Next Wednesday at noon: notes from the EWS and NTLM migration.',
+        body: 'Next Wednesday at noon: notes from the IMAP/SMTP migration.',
       },
       {
         subject: 'Your expense report is ready',
@@ -1270,26 +1415,210 @@
   }
 
   // ── Setup / onboarding ───────────────────────────────────────────────────
-  function renderSetupCopy() {
-    $('#setup-title').textContent = state.setupAccount?.configured ? t('setup.editTitle') : t('setup.connectTitle');
-    $('#setup-lead').textContent = t('setup.lead');
-    $('#s-password-hint').textContent = state.setupAccount?.configured ? t('setup.keepPassword') : '';
+  function providerInfo(id) {
+    return state.providers.find((provider) => provider.id === id) || null;
   }
 
-  function showSetup(account) {
+  function providerLabel(id) {
+    return providerInfo(id)?.label || id || '';
+  }
+
+  function providerHint(id) {
+    const key = `setup.hint.${id}`;
+    const table = i18n.dictionaries[i18n.getLang()] || i18n.dictionaries.en;
+    if (Object.hasOwn(table, key) || Object.hasOwn(i18n.dictionaries.en, key)) return t(key);
+    return '';
+  }
+
+  function providerForEmail(email) {
+    const domain = String(email || '').trim().toLowerCase().split('@')[1] || '';
+    if (!domain || !domain.includes('.')) return '';
+    return state.providers.find((provider) => (provider.domains || []).includes(domain))?.id || 'custom';
+  }
+
+  function renderAccountSwitcher() {
+    const account = state.account || {};
+    const email = account.email || '';
+    $('#account-switch-label').textContent = email || account.displayName || t('account.choose');
+    $('#account-switch-sub').textContent = account.configured
+      ? account.providerLabel || 'IMAP / SMTP'
+      : t('account.noAccount');
+    $('#account-initial').textContent = initial(account.displayName, email);
+  }
+
+  function renderAccountMenu() {
+    const menu = $('#account-menu');
+    menu.replaceChildren();
+    if (!state.accounts.length) {
+      menu.append(el('div', 'menu-empty', t('account.noAccount')));
+    }
+    for (const account of state.accounts) {
+      const button = el('button', 'menuitem');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitemradio');
+      button.setAttribute('aria-checked', String(account.id === state.activeId));
+      if (account.id === state.activeId) button.classList.add('on');
+      const mark = el('span', 'switchmark', initial(account.displayName, account.email));
+      const meta = el('span', 'menu-meta');
+      meta.append(el('strong', '', account.email || account.displayName || t('account.noAccount')), el('small', '', account.providerLabel || 'IMAP / SMTP'));
+      button.append(mark, meta);
+      if (account.id === state.activeId) button.append(icon('i-check'));
+      button.addEventListener('click', () => selectAccount(account.id));
+      menu.append(button);
+    }
+    menu.append(el('div', 'menusep'));
+    const add = el('button', 'menuitem add');
+    add.type = 'button';
+    add.setAttribute('role', 'menuitem');
+    add.append(icon('i-mail'), el('span', '', t('account.add')));
+    add.addEventListener('click', () => {
+      closeMenus();
+      showSetup({}, { mode: 'add' });
+    });
+    menu.append(add);
+  }
+
+  function applySetupPayload(payload) {
+    if (Array.isArray(payload?.accounts)) state.accounts = payload.accounts;
+    if (typeof payload?.activeId === 'string') state.activeId = payload.activeId;
+    if (Array.isArray(payload?.providers)) state.providers = payload.providers;
+    if (payload && Object.hasOwn(payload, 'account')) state.account = payload.account;
+    renderAccountSwitcher();
+    renderAccountMenu();
+  }
+
+  function closeMenus({ restoreFocus = false } = {}) {
+    let restoreButtonId = '';
+    for (const [menuId, buttonId] of [
+      ['account-menu', 'account-button'],
+      ['provider-menu', 'provider-button'],
+    ]) {
+      const menu = $(`#${menuId}`);
+      const button = $(`#${buttonId}`);
+      if (menu && !menu.hidden) restoreButtonId = buttonId;
+      if (menu) menu.hidden = true;
+      if (button) button.setAttribute('aria-expanded', 'false');
+    }
+    if (restoreFocus && restoreButtonId) $(`#${restoreButtonId}`)?.focus();
+  }
+
+  function toggleMenu(menuId, buttonId) {
+    const menu = $(`#${menuId}`);
+    const button = $(`#${buttonId}`);
+    if (!menu || !button) return;
+    const open = menu.hidden;
+    closeMenus();
+    if (!open) return;
+    menu.hidden = false;
+    button.setAttribute('aria-expanded', 'true');
+    menu.querySelector('.menuitem')?.focus();
+  }
+
+  function handleMenuKeydown(event) {
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const items = [...event.currentTarget.querySelectorAll('.menuitem')];
+    if (!items.length) return;
+    event.preventDefault();
+    const index = items.indexOf(document.activeElement);
+    let next = 0;
+    if (event.key === 'End') next = items.length - 1;
+    else if (event.key === 'ArrowUp') next = index < 0 ? items.length - 1 : (index - 1 + items.length) % items.length;
+    else if (event.key === 'ArrowDown') next = index < 0 ? 0 : (index + 1) % items.length;
+    items[next].focus();
+  }
+
+  function renderSetupFields() {
+    const provider = providerInfo(state.setupProvider);
+    const ews = provider?.kind === 'ews' || state.setupProvider === 'exchange';
+    $('#ews-fields').hidden = !ews;
+    $('#imap-fields').hidden = ews;
+  }
+
+  function setSetupProvider(id, manual = true) {
+    clearSetupResult();
+    state.setupProvider = id;
+    if (manual) state.providerTouched = true;
+    const provider = providerInfo(id);
+    if (provider?.imap) {
+      $('#s-imap-host').value = provider.imap.host;
+      $('#s-imap-port').value = String(provider.imap.port);
+    } else {
+      $('#s-imap-host').value = '';
+      $('#s-imap-port').value = '993';
+    }
+    if (provider?.smtp) {
+      $('#s-smtp-host').value = provider.smtp.host;
+      $('#s-smtp-port').value = String(provider.smtp.port);
+    } else {
+      $('#s-smtp-host').value = '';
+      $('#s-smtp-port').value = '465';
+    }
+    renderSetupFields();
+    renderProviderPicker();
+  }
+
+  function renderProviderPicker() {
+    $('#provider-label').textContent = providerLabel(state.setupProvider) || t('setup.provider');
+    $('#provider-hint').textContent = providerHint(state.setupProvider);
+    const menu = $('#provider-menu');
+    menu.replaceChildren();
+    if (!state.providers.length) {
+      menu.append(el('div', 'menu-empty', t('setup.provider')));
+      return;
+    }
+    for (const provider of state.providers) {
+      const button = el('button', 'menuitem');
+      button.type = 'button';
+      button.setAttribute('role', 'menuitemradio');
+      button.setAttribute('aria-checked', String(provider.id === state.setupProvider));
+      if (provider.id === state.setupProvider) button.classList.add('on');
+      const meta = el('span', 'menu-meta');
+      const detail = provider.kind === 'ews' ? 'EWS' : provider.domains?.length ? provider.domains.join(' · ') : 'IMAP / SMTP';
+      meta.append(el('strong', '', provider.label || provider.id), el('small', '', detail));
+      button.append(meta);
+      if (provider.id === state.setupProvider) button.append(icon('i-check'));
+      button.addEventListener('click', () => {
+        closeMenus({ restoreFocus: true });
+        setSetupProvider(provider.id, true);
+      });
+      menu.append(button);
+    }
+  }
+
+  function renderSetupCopy() {
+    const editing = state.setupMode === 'edit';
+    $('#setup-title').textContent = t(editing ? 'setup.editTitle' : 'setup.connectTitle');
+    $('#setup-lead').textContent = t('setup.lead');
+    $('#s-password-hint').textContent = editing ? t('setup.keepPassword') : '';
+    $('#s-reset').hidden = !editing || !state.setupAccount?.id || state.setupAccount.source === 'environment';
+    $('#s-add').hidden = !editing;
+    $('#s-cancel').hidden = state.accounts.length === 0;
+    renderSetupFields();
+    renderProviderPicker();
+  }
+
+  function showSetup(account, { mode } = {}) {
     state.setupAccount = account || {};
+    state.setupMode = mode || (account?.id ? 'edit' : 'add');
+    state.setupProvider = account?.provider || 'gmail';
+    state.providerTouched = state.setupMode === 'edit' || Boolean(account?.provider);
+    const provider = providerInfo(state.setupProvider);
     $('#setup').hidden = false;
     $('#mail-app').hidden = true;
     $('#s-email').value = account?.email || '';
+    $('#s-password').value = '';
     $('#s-endpoint').value = account?.endpoint || '';
     $('#s-domain').value = account?.domain || '';
     $('#s-username').value = account?.username || '';
-    $('#s-password').value = '';
+    $('#s-imap-host').value = account?.imapHost || provider?.imap?.host || '';
+    $('#s-imap-port').value = String(account?.imapPort || provider?.imap?.port || 993);
+    $('#s-smtp-host').value = account?.smtpHost || provider?.smtp?.host || '';
+    $('#s-smtp-port').value = String(account?.smtpPort || provider?.smtp?.port || 465);
     $('#s-insecure').checked = Boolean(account?.insecureTls);
-    $('#s-reset').hidden = !account?.configured;
     renderSetupCopy();
+    state.setupTestSeq += 1;
     setupStatus('');
-    ($('#s-email').value ? $('#s-username') : $('#s-email')).focus();
+    $('#s-email').focus();
   }
 
   function hideSetup() {
@@ -1303,32 +1632,127 @@
     node.className = `setupstatus${kind ? ` ${kind}` : ''}`;
   }
 
+  function clearSetupResult() {
+    state.setupTestSeq += 1;
+    setupStatus('');
+  }
+
   function setupPayload() {
     return {
+      id: state.setupMode === 'edit' ? state.setupAccount?.id || '' : '',
       email: $('#s-email').value.trim(),
+      provider: state.setupProvider,
+      password: $('#s-password').value,
       endpoint: $('#s-endpoint').value.trim(),
       domain: $('#s-domain').value.trim(),
       username: $('#s-username').value.trim(),
-      password: $('#s-password').value,
+      imapHost: $('#s-imap-host').value.trim(),
+      imapPort: Number.parseInt($('#s-imap-port').value.trim(), 10),
+      smtpHost: $('#s-smtp-host').value.trim(),
+      smtpPort: Number.parseInt($('#s-smtp-port').value.trim(), 10),
       insecureTls: $('#s-insecure').checked,
     };
   }
 
+  function validateSetupPayload(payload, { requirePassword = true } = {}) {
+    if (!payload.email || !payload.provider) return t('setup.needFieldsSave');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(payload.email)) return t('setup.invalidEmail');
+    if (requirePassword && !payload.password && !(state.setupMode === 'edit' && state.setupAccount?.id)) {
+      return t('setup.needPassword');
+    }
+    const provider = providerInfo(payload.provider);
+    if (provider?.kind === 'ews' || payload.provider === 'exchange') {
+      if (!/^https:\/\//.test(payload.endpoint)) return t('setup.needHttps');
+      if (!payload.username || !payload.domain) return t('setup.needExchangeFields');
+      return '';
+    }
+    if (!payload.imapHost || !payload.smtpHost) return t('setup.needServer');
+    for (const port of [payload.imapPort, payload.smtpPort]) {
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return t('setup.invalidPort');
+    }
+    return '';
+  }
+
+  function resetMailboxView() {
+    state.epoch += 1;
+    state.listEpoch += 1;
+    state.loading = false;
+    state.loadingMore = false;
+    state.listError = null;
+    clearTimeout(searchTimer);
+    state.folder = 'inbox';
+    state.filter = 'all';
+    state.query = '';
+    state.items = [];
+    state.total = 0;
+    state.selectedId = '';
+    state.message = null;
+    state.status = null;
+    state.connected = false;
+    state.unread = 0;
+    state.syncedAt = '';
+    state.hasMore = true;
+    $('#search').value = '';
+    document.querySelectorAll('[data-folder]').forEach((node) => {
+      const on = node.dataset.folder === 'inbox';
+      node.classList.toggle('on', on);
+      if (on) node.setAttribute('aria-current', 'page');
+      else node.removeAttribute('aria-current');
+    });
+    document.querySelectorAll('[data-filter]').forEach((node) => {
+      const on = node.dataset.filter === 'all';
+      node.classList.toggle('on', on);
+      node.setAttribute('aria-pressed', String(on));
+    });
+    showList();
+    resetReader();
+    skeleton();
+    $('#listfoot .spin')?.removeAttribute('hidden');
+    $('#listfoot-retry').hidden = true;
+    $('#listfoot-text').textContent = t('list.loading');
+    renderConnectingAccount();
+  }
+
+  function renderConnectingAccount() {
+    renderAccount({ account: state.account || {}, connected: false, unreadCount: 0, syncedAt: '' });
+    $('#account-line').textContent = t('app.connecting');
+  }
+
+  async function selectAccount(id) {
+    closeMenus({ restoreFocus: true });
+    if (!id || id === state.activeId) return;
+    try {
+      const session = demo
+        ? (() => {
+            const account = state.accounts.find((item) => item.id === id);
+            return account ? { accounts: state.accounts, activeId: id, account, providers: state.providers } : null;
+          })()
+        : await api('accounts/select', { method: 'POST', body: JSON.stringify({ id }) });
+      if (!session) return;
+      applySetupPayload(session);
+      hideSetup();
+      resetMailboxView();
+      await reloadMailbox();
+      toast(t('toast.switched', { email: session.account?.email || '' }));
+    } catch (error) {
+      toast(localizeError(error), true);
+    }
+  }
+
   async function runSetupTest() {
     const payload = setupPayload();
-    if (!payload.endpoint || !payload.username || (!payload.password && !state.account?.configured)) {
-      setupStatus(t('setup.needFieldsTest'), 'error');
-      return;
-    }
-    if (!/^https:\/\//i.test(payload.endpoint)) {
-      setupStatus(t('setup.needHttps'), 'error');
+    const problem = validateSetupPayload(payload, { requirePassword: true });
+    if (problem) {
+      setupStatus(problem, 'error');
       return;
     }
     const button = $('#s-test');
+    const seq = ++state.setupTestSeq;
     button.disabled = true;
     setupStatus(t('setup.testing'));
     try {
       const result = await api('setup/test', { method: 'POST', body: JSON.stringify(payload) });
+      if (seq !== state.setupTestSeq) return;
       setupStatus(
         t('setup.testOk', {
           folder: result.folder.displayName,
@@ -1338,6 +1762,7 @@
         'ok',
       );
     } catch (error) {
+      if (seq !== state.setupTestSeq) return;
       setupStatus(t('setup.testFailed', { message: localizeError(error) }), 'error');
     } finally {
       button.disabled = false;
@@ -1346,16 +1771,9 @@
 
   async function saveSetup() {
     const payload = setupPayload();
-    if (!payload.endpoint || !payload.username || !payload.domain) {
-      setupStatus(t('setup.needFieldsSave'), 'error');
-      return;
-    }
-    if (!/^https:\/\//i.test(payload.endpoint)) {
-      setupStatus(t('setup.needHttps'), 'error');
-      return;
-    }
-    if (!payload.password && !state.account?.configured) {
-      setupStatus(t('setup.needPassword'), 'error');
+    const problem = validateSetupPayload(payload, { requirePassword: true });
+    if (problem) {
+      setupStatus(problem, 'error');
       return;
     }
     const button = $('#s-save');
@@ -1363,11 +1781,11 @@
     setupStatus(t('setup.saving'));
     try {
       const saved = await api('setup/save', { method: 'POST', body: JSON.stringify(payload) });
-      state.account = saved.account;
+      applySetupPayload(saved);
       hideSetup();
+      resetMailboxView();
       toast(t('setup.saved'));
-      await loadStatus();
-      await loadList();
+      await reloadMailbox();
     } catch (error) {
       setupStatus(t('setup.saveFailed', { message: localizeError(error) }), 'error');
     } finally {
@@ -1384,33 +1802,62 @@
     });
     if (!confirmed) return;
     try {
-      await api('setup/reset', { method: 'POST', body: '{}' });
-      state.account = null;
-      state.status = null;
-      state.items = [];
-      state.total = 0;
-      state.unread = 0;
-      renderUnreadBadge();
-      state.message = null;
-      showSetup({});
+      const payload = { id: state.setupMode === 'edit' ? state.setupAccount?.id || '' : '' };
+      const session = await api('setup/reset', { method: 'POST', body: JSON.stringify(payload) });
+      applySetupPayload(session);
+      resetMailboxView();
+      if (!session.account?.configured) {
+        showSetup({}, { mode: 'add' });
+      } else {
+        hideSetup();
+        await reloadMailbox();
+      }
       toast(t('setup.cleared'));
     } catch (error) {
       setupStatus(t('setup.clearFailed', { message: localizeError(error) }), 'error');
     }
   }
 
+  $('#account-button').addEventListener('click', () => toggleMenu('account-menu', 'account-button'));
+  $('#provider-button').addEventListener('click', () => toggleMenu('provider-menu', 'provider-button'));
+  $('#account-menu').addEventListener('keydown', handleMenuKeydown);
+  $('#provider-menu').addEventListener('keydown', handleMenuKeydown);
+  for (const [buttonId, menuId] of [
+    ['account-button', 'account-menu'],
+    ['provider-button', 'provider-menu'],
+  ]) {
+    $(`#${buttonId}`).addEventListener('keydown', (event) => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+      event.preventDefault();
+      const menu = $(`#${menuId}`);
+      if (menu.hidden) toggleMenu(menuId, buttonId);
+      const items = [...menu.querySelectorAll('.menuitem')];
+      if (items.length) items[event.key === 'ArrowUp' ? items.length - 1 : 0].focus();
+    });
+  }
+  $('#s-email').addEventListener('input', () => {
+    if (state.setupMode !== 'add' || state.providerTouched) return;
+    const detected = providerForEmail($('#s-email').value);
+    if (detected && detected !== state.setupProvider) setSetupProvider(detected, false);
+  });
   $('#s-test').addEventListener('click', runSetupTest);
   $('#s-save').addEventListener('click', (event) => {
     event.preventDefault();
     saveSetup();
   });
   $('#s-reset').addEventListener('click', resetSetup);
+  $('#s-add').addEventListener('click', () => showSetup({}, { mode: 'add' }));
+  $('#s-cancel').addEventListener('click', () => {
+    closeMenus();
+    hideSetup();
+  });
   $('#setup-form').addEventListener('submit', (event) => {
     event.preventDefault();
     saveSetup();
   });
+  $('#setup-form').addEventListener('input', clearSetupResult);
   $('#open-settings').addEventListener('click', () => {
-    showSetup(state.account || {});
+    showSetup(state.account || {}, { mode: state.account?.configured ? 'edit' : 'add' });
   });
   $('#setup-form').addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && event.target.tagName === 'INPUT') {
@@ -1432,6 +1879,7 @@
       i18n.setLang(data.lang);
       document.title = t('app.title');
       renderAccount(state.status || { account: state.account || {}, connected: state.connected, unreadCount: state.unread, syncedAt: state.syncedAt });
+      renderAccountMenu();
       renderSetupCopy();
       if (state.message) renderReader(state.message);
       if (demo) {
@@ -1449,7 +1897,16 @@
     }
   });
 
+  document.addEventListener('click', (event) => {
+    if (event.target.closest('.accountswitch') || event.target.closest('#provider-picker')) return;
+    closeMenus();
+  });
+
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && (!$('#account-menu').hidden || !$('#provider-menu').hidden)) {
+      closeMenus({ restoreFocus: true });
+      return;
+    }
     if (event.key === 'Escape' && !$('#composer').hidden) {
       closeComposer();
       return;
@@ -1464,27 +1921,62 @@
   // ── Boot ─────────────────────────────────────────────────────────────────
   (async () => {
     if (demo) {
+      const demoProviders = [
+        { id: 'exchange', label: 'Exchange (EWS)', kind: 'ews', domains: [], imap: null, smtp: null },
+        { id: 'gmail', label: 'Gmail', kind: 'imap', domains: ['gmail.com', 'googlemail.com'], imap: { host: 'imap.gmail.com', port: 993, secure: true }, smtp: { host: 'smtp.gmail.com', port: 465, secure: true } },
+        { id: 'qq', label: 'QQ 邮箱', kind: 'imap', domains: ['qq.com', 'foxmail.com'], imap: { host: 'imap.qq.com', port: 993, secure: true }, smtp: { host: 'smtp.qq.com', port: 465, secure: true } },
+        { id: 'custom', label: '自定义 IMAP/SMTP', kind: 'imap', domains: [], imap: null, smtp: null },
+      ];
+      const accounts = [
+        {
+          id: 'demo',
+          configured: true,
+          provider: 'gmail',
+          kind: 'imap',
+          providerLabel: 'Gmail',
+          email: 'demo@example.com',
+          imapHost: 'imap.gmail.com',
+          imapPort: 993,
+          smtpHost: 'smtp.gmail.com',
+          smtpPort: 465,
+          active: true,
+        },
+        {
+          id: 'demo-exchange',
+          configured: true,
+          provider: 'exchange',
+          kind: 'ews',
+          providerLabel: 'Exchange (EWS)',
+          email: 'demo@company.com',
+          endpoint: 'https://mail.company.com/EWS/Exchange.asmx',
+          username: 'demo',
+          domain: 'COMPANY',
+          active: false,
+        },
+      ];
+      applySetupPayload({ accounts, activeId: 'demo', account: accounts[0], providers: demoProviders });
       hideSetup();
-      await loadStatus();
-      await loadList();
+      renderConnectingAccount();
+      await reloadMailbox();
       const open = params.get('open');
       if (open) await selectMessage(open);
       return;
     }
     try {
       const setup = await api('setup');
-      state.account = setup.account;
+      applySetupPayload(setup);
       if (!setup.account?.configured) {
-        showSetup(setup.account);
+        showSetup(setup.account, { mode: setup.account?.id ? 'edit' : 'add' });
         return;
       }
       hideSetup();
-    } catch {
-      showSetup({});
+      renderConnectingAccount();
+    } catch (error) {
+      showSetup({}, { mode: 'add' });
+      setupStatus(t('setup.connectionFailed', { message: localizeError(error) }), 'error');
       return;
     }
-    await loadStatus();
-    await loadList();
+    await reloadMailbox();
     const open = params.get('open');
     if (open) await selectMessage(open);
   })();

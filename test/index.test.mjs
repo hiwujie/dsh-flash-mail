@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Readable } from 'node:stream';
-import { apply } from '../lib/index.js';
+import { apply, inject, name, PREFIX } from '../lib/index.js';
+import { fakeResponse, fakeRequest, json } from './helpers.mjs';
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-index-'));
 process.env.EXCHANGE_MAIL_HOME = home;
@@ -17,44 +17,42 @@ after(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-function fakeResponse() {
-  const chunks = [];
-  return {
-    statusCode: 0,
-    headers: {},
-    body: '',
-    writeHead(statusCode, headers) {
-      this.statusCode = statusCode;
-      this.headers = headers;
-    },
-    end(chunk) {
-      if (chunk) chunks.push(Buffer.from(chunk));
-      this.body = Buffer.concat(chunks).toString('utf8');
-    },
-  };
-}
-
 function setupPlugin() {
   const routes = [];
   const rejections = [];
   let envContributor;
+  let promptOptions;
   const ctx = {
     effect(callback) {
       return callback();
     },
     inject(names, callback) {
-      if (!names.includes('shellEnv')) return;
-      callback({
-        effect(register) {
-          return register();
-        },
-        shellEnv: {
-          register(contributor) {
-            envContributor = contributor;
-            return () => {};
+      if (names.includes('systemPrompt')) {
+        callback({
+          effect(register) {
+            return register();
           },
-        },
-      });
+          systemPrompt: {
+            context(options) {
+              promptOptions = options;
+              return () => {};
+            },
+          },
+        });
+      }
+      if (names.includes('shellEnv')) {
+        callback({
+          effect(register) {
+            return register();
+          },
+          shellEnv: {
+            register(contributor) {
+              envContributor = contributor;
+              return () => {};
+            },
+          },
+        });
+      }
     },
     webServer: {
       register(options) {
@@ -70,48 +68,51 @@ function setupPlugin() {
     },
   };
   apply(ctx);
-  assert.equal(routes.length, 1);
-  return { route: routes[0], rejections, envContributor };
+  return { route: routes[0], routes, rejections, envContributor, promptOptions };
 }
 
 async function invoke(route, method, url, authorized = false) {
-  const request = Readable.from([]);
-  request.method = method;
-  request.url = url;
+  const request = fakeRequest(method, url);
   request.authorized = authorized;
   const response = fakeResponse();
   await route.handler(request, response);
   return response;
 }
 
-test('the panel loads without a Host session', async () => {
+test('the plugin row, client and module id use the same package name', () => {
+  assert.equal(name, 'dsh-exchange-mail');
+  assert.equal(PREFIX, '/dsh-exchange-mail');
+  assert.equal(inject.includes('webServer'), true);
+  assert.equal(inject.includes('connection'), true);
+});
+
+test('the panel loads without a Host session while every API route needs one', async () => {
   const { route, rejections } = setupPlugin();
-  const response = await invoke(route, 'GET', '/dsh-exchange-mail/panel/', false);
-  assert.equal(response.statusCode, 200);
+  assert.equal(route.kind, 'prefix');
+  assert.equal(route.path, '/dsh-exchange-mail');
+
+  const panel = await invoke(route, 'GET', '/dsh-exchange-mail/panel/', false);
+  assert.equal(panel.statusCode, 200);
   assert.equal(rejections.length, 0);
-});
 
-test('every API route is rejected before the handler without a Host session', async () => {
-  const { route, rejections } = setupPlugin();
-  const response = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', false);
-  assert.equal(response.statusCode, 401);
+  const denied = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', false);
+  assert.equal(denied.statusCode, 401);
   assert.deepEqual(rejections, ['/dsh-exchange-mail/api/setup']);
-  assert.equal(response.body, '');
+  assert.equal(denied.body, '');
+
+  const allowed = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', true);
+  assert.equal(allowed.statusCode, 200);
+  assert.equal(json(allowed.body).account.configured, false);
 });
 
-test('an authorized API request reaches the handler', async () => {
-  const { route } = setupPlugin();
-  const response = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', true);
-  assert.equal(response.statusCode, 200);
-  assert.equal(JSON.parse(response.body).account.configured, false);
-});
-
-
-test('the Host shell environment declares only DSH-prefixed keys', () => {
-  const { envContributor } = setupPlugin();
-  assert.ok(envContributor);
+test('the Host receives CLI environment variables and an account-aware agent hint', () => {
+  const { envContributor, promptOptions } = setupPlugin();
   assert.deepEqual(Object.keys(envContributor.variables).sort(), ['DSH_EXCHANGE_MAIL_CLI', 'DSH_EXCHANGE_MAIL_CONFIG']);
+  assert.equal(envContributor.variables.DSH_EXCHANGE_MAIL_CLI.description.includes('node'), true);
   const values = envContributor.resolve({});
   assert.equal(typeof values.DSH_EXCHANGE_MAIL_CLI, 'string');
   assert.equal(typeof values.DSH_EXCHANGE_MAIL_CONFIG, 'string');
+  assert.match(promptOptions.text, /accounts/);
+  assert.match(promptOptions.text, /--account/);
+  assert.match(promptOptions.text, /--password-stdin/);
 });

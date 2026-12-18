@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Martin
+
+import { Readable } from 'node:stream';
+
+export function fakeRequest(method, url, body) {
+  const request = Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]);
+  request.method = method;
+  request.url = url;
+  return request;
+}
+
+export function fakeResponse() {
+  const chunks = [];
+  return {
+    statusCode: 0,
+    headers: {},
+    body: '',
+    writeHead(statusCode, headers) {
+      this.statusCode = statusCode;
+      this.headers = headers;
+    },
+    end(chunk) {
+      if (chunk) chunks.push(Buffer.from(chunk));
+      this.body = Buffer.concat(chunks).toString('utf8');
+    },
+  };
+}
+
+export function json(body) {
+  return JSON.parse(body);
+}

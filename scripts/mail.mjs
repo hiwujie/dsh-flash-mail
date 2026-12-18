@@ -2,16 +2,29 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
 
-// dsh-exchange-mail CLI: read and send mail from a terminal, for agents and humans.
-// Credentials come from the plugin configuration file or EXCHANGE_MAIL_* env vars.
+// dsh-exchange-mail CLI: read and send Exchange/EWS and IMAP/SMTP mail from a terminal.
 import { readFile, writeFile } from 'node:fs/promises';
 import * as config from '../lib/config.js';
-import { CLI_LANGUAGES, cliError, cliText, cliUsage, detectLanguage } from '../lib/cli-i18n.js';
+import * as mail from '../lib/mail.js';
 import { MailError } from '../lib/errors.js';
-import { ExchangeClient } from '../lib/ews.js';
+import { CLI_LANGUAGES, cliError, cliText, cliUsage, detectLanguage } from '../lib/cli-i18n.js';
 
 const VERSION = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const active = { lang: detectLanguage(), json: false };
+const BOOLEAN_OPTIONS = new Set([
+  'help',
+  'version',
+  'json',
+  'password-stdin',
+  'no-test',
+  'insecure-tls',
+  'reset',
+  'html',
+  'inline',
+  'stdin',
+  'unread',
+  'hard',
+]);
 
 function parseArgs(argv) {
   const options = {};
@@ -40,6 +53,10 @@ function parseArgs(argv) {
       continue;
     }
     const name = token.slice(2);
+    if (BOOLEAN_OPTIONS.has(name)) {
+      options[name] = true;
+      continue;
+    }
     const next = argv[index + 1];
     if (next === undefined || next.startsWith('--')) {
       options[name] = true;
@@ -48,7 +65,7 @@ function parseArgs(argv) {
       index += 1;
     }
   }
-  return { command: positional[0] || '', options };
+  return { command: positional[0] || '', positionals: positional.slice(1), options };
 }
 
 function readStdin() {
@@ -66,28 +83,16 @@ function integerOption(value, fallback, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, parsed));
 }
 
-async function client() {
-  const account = await config.loadAccount();
-  if (!account.configured) {
-    throw new MailError('NOT_CONFIGURED', '尚未配置 Exchange 账号');
-  }
-  return {
-    client: new ExchangeClient({
-      endpoint: account.endpoint,
-      username: account.username,
-      password: account.password,
-      domain: account.domain,
-      insecureTls: account.insecureTls,
-    }),
-    account,
-  };
+function requireOption(value, label) {
+  if (!value || value === true) throw new MailError('MAIL_INVALID', `缺少 ${label}`);
+  return String(value);
 }
 
 function addresses(value) {
   return String(value || '')
     .split(/[,，;；\s]+/)
     .map((item) => item.trim())
-    .filter((item) => item.includes('@'));
+    .filter((item) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item));
 }
 
 function htmlToText(html) {
@@ -123,105 +128,167 @@ function printList(result) {
   }
 }
 
+function printAccounts(configInfo) {
+  const lang = active.lang;
+  if (!configInfo.accounts.length) {
+    console.log(cliText(lang, 'config.noAccounts'));
+    return;
+  }
+  for (const account of configInfo.accounts) {
+    const marker = account.id === configInfo.activeId ? '* ' : '  ';
+    const provider = account.providerLabel || account.provider;
+    const email = account.email || `(${account.username || account.id})`;
+    if (account.kind === 'ews') {
+      console.log(cliText(lang, 'config.accountRowEws', { marker, provider, email, endpoint: account.endpoint || '', username: account.username || '' }));
+    } else {
+      console.log(
+        cliText(lang, 'config.accountRow', {
+          marker,
+          provider,
+          email,
+          imapHost: account.imapHost,
+          imapPort: account.imapPort,
+          smtpHost: account.smtpHost,
+          smtpPort: account.smtpPort,
+        }),
+      );
+    }
+  }
+}
+
+async function selectedAccount(options) {
+  if (options.account === true) throw new MailError('MAIL_INVALID', '--account 需要一个账号 ID 或邮箱');
+  const selector = typeof options.account === 'string' ? options.account : '';
+  const account = await config.loadAccount(selector);
+  if (!account.configured) {
+    throw new MailError('NOT_CONFIGURED', '尚未配置邮箱账号');
+  }
+  return account;
+}
+
 async function main() {
-  const { command, options } = parseArgs(process.argv.slice(2));
+  const { command, positionals, options } = parseArgs(process.argv.slice(2));
   if (options.lang && CLI_LANGUAGES.includes(String(options.lang))) active.lang = String(options.lang);
   active.json = Boolean(options.json);
   const lang = active.lang;
 
-  if (options.version || options.v) {
+  if (options.version) {
     console.log(cliText(lang, 'version', { version: VERSION }));
     return;
   }
-  if (!command || command === 'help' || options.help || options.h) {
+  if (!command || command === 'help' || options.help) {
     process.stdout.write(cliUsage(lang));
     return;
   }
 
-  if (command === 'setup') {
-    if (options.reset) {
-      await config.clearAccount();
-      if (active.json) printJson({ ok: true, cleared: true });
-      else console.log(cliText(lang, 'setup.cleared'));
+  if (command === 'accounts') {
+    const configInfo = config.publicConfig(await config.loadConfig());
+    if (active.json) {
+      printJson(configInfo);
       return;
     }
+    console.log(cliText(lang, 'accounts.header', { count: configInfo.accounts.length }));
+    printAccounts(configInfo);
+    return;
+  }
+
+  if (command === 'use') {
+    const selector = positionals[0] || (typeof options.id === 'string' ? options.id : '');
+    if (!selector) throw new MailError('MAIL_INVALID', '缺少账号 ID 或邮箱');
+    const configInfo = config.publicConfig(await config.selectAccount(selector));
+    if (active.json) printJson(configInfo);
+    else console.log(cliText(lang, 'use.selected', { email: configInfo.account?.email || selector }));
+    return;
+  }
+
+  if (command === 'setup') {
     if (options.password) {
       throw new MailError('INVALID_CONFIG', 'Do not pass --password; use --password-stdin or EXCHANGE_MAIL_PASSWORD');
     }
+    let existing = null;
+    if (typeof options.id === 'string') existing = await config.loadAccount(options.id);
+    if (options.reset) {
+      const target = typeof options.id === 'string' ? options.id : '';
+      const current = target ? existing : await config.loadAccount();
+      if (!current?.id) throw new MailError('ACCOUNT_NOT_FOUND', '找不到要删除的邮箱账号');
+      await config.deleteAccount(target);
+      if (active.json) printJson({ ok: true, cleared: true });
+      else console.log(cliText(lang, 'setup.cleared', { email: current.email }));
+      return;
+    }
+    if (!options.email && !existing) throw new MailError('MAIL_INVALID', '缺少 --email 邮箱地址');
     let password = String(process.env.EXCHANGE_MAIL_PASSWORD || '');
     if (options['password-stdin']) password = (await readStdin()).trim();
     else if (!password && !process.stdin.isTTY) password = (await readStdin()).trim();
+    if (!password && existing) password = existing.password;
     if (!password) {
       throw new MailError('MISSING_PASSWORD', '缺少密码：用 --password-stdin 从 stdin 读，或设置 EXCHANGE_MAIL_PASSWORD 环境变量');
     }
-    const account = config.normalizeAccount({
-      endpoint: options.endpoint,
-      email: options.email,
-      domain: options.domain,
-      username: options.username,
-      password,
-      insecureTls: options['insecure-tls'],
-    });
-    const problems = config.validateAccount(account);
+    const provider = options.provider || (options.endpoint ? 'exchange' : existing?.provider) || undefined;
+    const candidate = config.normalizeAccount(
+      {
+        id: existing?.id || '',
+        email: options.email || existing?.email,
+        provider,
+        password,
+        displayName: options['display-name'] || existing?.displayName,
+        endpoint: options.endpoint || existing?.endpoint,
+        username: options.username || existing?.username,
+        domain: options.domain || existing?.domain,
+        imapHost: options['imap-host'] || existing?.imapHost,
+        imapPort: options['imap-port'] || existing?.imapPort,
+        smtpHost: options['smtp-host'] || existing?.smtpHost,
+        smtpPort: options['smtp-port'] || existing?.smtpPort,
+        insecureTls: options['insecure-tls'] || existing?.insecureTls,
+      },
+      { passwordFallback: existing?.password || '' },
+    );
+    const problems = config.validateAccount(candidate);
     if (problems.length) throw new MailError('INVALID_CONFIG', problems.join('；'));
     if (!options['no-test']) {
-      const probe = new ExchangeClient({
-        endpoint: account.endpoint,
-        username: account.username,
-        password: account.password,
-        domain: account.domain,
-        insecureTls: account.insecureTls,
-      });
-      const folder = await probe.verify();
+      const result = await mail.verifyAccount(candidate);
       if (!active.json) {
-        console.log(cliText(lang, 'setup.testOk', { folder: folder.displayName, total: folder.totalCount, unread: folder.unreadCount }));
+        console.log(
+          cliText(lang, 'setup.testOk', {
+            folder: result.folder.displayName,
+            total: result.folder.totalCount,
+            unread: result.folder.unreadCount,
+          }),
+        );
       }
     }
-    const saved = await config.saveAccount(account);
-    const info = config.publicAccount(saved);
-    if (active.json) printJson({ ok: true, account: info });
-    else console.log(cliText(lang, 'setup.saved', { email: info.email || '', path: info.configPath }));
+    const saved = await config.saveAccount(candidate);
+    const info = saved.active || saved.accounts.find((account) => account.id === candidate.id);
+    if (active.json) printJson({ ok: true, account: info ? config.publicAccount(info, saved.activeId) : null });
+    else console.log(cliText(lang, 'setup.saved', { email: info?.email || candidate.email, provider: info?.providerLabel || candidate.provider, path: config.configPath() }));
     return;
   }
 
   if (command === 'config') {
-    const account = await config.loadAccount();
-    const info = config.publicAccount(account);
+    const configInfo = config.publicConfig(await config.loadConfig());
     if (active.json) {
-      printJson(info);
+      printJson(configInfo);
       return;
     }
-    const source = cliText(lang, `source.${info.source || 'none'}`);
-    console.log(cliText(lang, 'config.title', { path: info.configPath, source }));
-    console.log(cliText(lang, 'config.email', { value: info.email || cliText(lang, 'config.none') }));
-    console.log(cliText(lang, 'config.endpoint', { value: info.endpoint || cliText(lang, 'config.none') }));
-    console.log(cliText(lang, 'config.account', {
-      domain: info.domain || cliText(lang, 'config.none'),
-      username: info.username || cliText(lang, 'config.none'),
-    }));
-    console.log(cliText(lang, 'config.state', { value: info.configured ? cliText(lang, 'config.configured') : cliText(lang, 'config.unconfigured') }));
+    console.log(cliText(lang, 'config.title', { path: config.configPath() }));
+    console.log(cliText(lang, 'config.active', { email: configInfo.account?.email || cliText(lang, 'config.none') }));
+    console.log(cliText(lang, 'config.accounts', { count: configInfo.accounts.length }));
+    printAccounts(configInfo);
     return;
   }
 
   if (command === 'status') {
-    const { client: api, account } = await client();
-    const folder = await api.verify();
-    const payload = { account: config.publicAccount(account), folder };
+    const account = await selectedAccount(options);
+    const folder = await mail.status(account);
+    const payload = { account: config.publicAccount(account, account.id), folder };
     if (active.json) printJson(payload);
-    else {
-      console.log(cliText(lang, 'status.line', {
-        email: payload.account.email,
-        folder: folder.displayName,
-        total: folder.totalCount,
-        unread: folder.unreadCount,
-      }));
-    }
+    else console.log(cliText(lang, 'status.line', { email: account.email, folder: folder.displayName, total: folder.totalCount, unread: folder.unreadCount }));
     return;
   }
 
   if (command === 'list') {
-    const { client: api } = await client();
-    const result = await api.listMessages({
+    const account = await selectedAccount(options);
+    const result = await mail.listMessages(account, {
       folder: String(options.folder || 'inbox'),
       limit: integerOption(options.limit, 20, 1, 100),
       offset: integerOption(options.offset, 0, 0, 100000),
@@ -234,11 +301,9 @@ async function main() {
   }
 
   if (command === 'read') {
-    const id = options.id;
-    if (!id || id === true) throw new MailError('EWS_INVALID', '缺少 --id');
-    const { client: api } = await client();
-    // Do not inline images into JSON by default: base64 would bloat the output.
-    const message = await api.getMessage(String(id), { inlineImages: Boolean(options.inline) });
+    const id = requireOption(options.id, '--id');
+    const account = await selectedAccount(options);
+    const message = await mail.getMessage(account, id, { inlineImages: Boolean(options.inline) });
     if (active.json) {
       printJson(message);
       return;
@@ -254,60 +319,56 @@ async function main() {
       }));
     }
     console.log('');
-    const body = message.body || '';
-    if (options.html) console.log(body);
-    else console.log(String(message.bodyType).toUpperCase() === 'HTML' ? htmlToText(body) : body);
+    if (options.html) console.log(message.body || '');
+    else console.log(String(message.bodyType).toUpperCase() === 'HTML' ? htmlToText(message.body) : message.body || '');
     return;
   }
 
   if (command === 'send') {
+    const account = await selectedAccount(options);
     const to = addresses(options.to);
-    if (!to.length) throw new MailError('EWS_INVALID', '缺少 --to 收件人');
+    if (!to.length) throw new MailError('MAIL_INVALID', '缺少 --to 收件人');
     const subject = String(options.subject || '');
-    if (!subject) throw new MailError('EWS_INVALID', '缺少 --subject 主题');
+    if (!subject) throw new MailError('MAIL_INVALID', '缺少 --subject 主题');
     let html = '';
     let text = '';
-    if (options['html-file']) html = await readFile(String(options['html-file']), 'utf8');
-    else if (options.html && options.html !== true) html = String(options.html);
+    if (typeof options['html-file'] === 'string') html = await readFile(options['html-file'], 'utf8');
+    else if (typeof options.html === 'string') html = options.html;
     else if (options.html === true && options.stdin) html = await readStdin();
-    else if (options.text && options.text !== true) text = String(options.text);
-    else if (options.stdin) text = await readStdin();
-    if (!html && !text) throw new MailError('EWS_INVALID', '缺少正文：用 --text / --html / --html-file / --stdin');
-    const { client: api } = await client();
-    await api.sendMessage({ to, cc: addresses(options.cc), subject, text, html });
-    if (active.json) printJson({ ok: true, to, subject });
+    if (typeof options.text === 'string') text = options.text;
+    if (options.stdin && !html) text = await readStdin();
+    if (!html && !text) throw new MailError('MAIL_INVALID', '缺少正文：用 --text / --html / --html-file / --stdin');
+    const result = await mail.sendMessage(account, { to, cc: addresses(options.cc), subject, text, html });
+    if (active.json) printJson({ ok: true, to, cc: addresses(options.cc), subject, ...result });
     else console.log(cliText(lang, 'send.sent', { to: to.join(', '), subject, html: html ? cliText(lang, 'send.html') : '' }));
     return;
   }
 
   if (command === 'download') {
-    const { item, attachment, out } = options;
-    if (!item || item === true) throw new MailError('EWS_INVALID', '缺少 --item');
-    if (!attachment || attachment === true) throw new MailError('EWS_INVALID', '缺少 --attachment');
-    if (!out || out === true) throw new MailError('EWS_INVALID', '缺少 --out');
-    const { client: api } = await client();
-    const file = await api.getAttachment(String(item), String(attachment));
-    await writeFile(String(out), file.content);
-    if (active.json) printJson({ ok: true, path: String(out), bytes: file.content.length, contentType: file.contentType });
+    const item = requireOption(options.item, '--item');
+    const attachment = requireOption(options.attachment, '--attachment');
+    const out = requireOption(options.out, '--out');
+    const account = await selectedAccount(options);
+    const file = await mail.getAttachment(account, item, attachment);
+    await writeFile(out, file.content);
+    if (active.json) printJson({ ok: true, path: out, bytes: file.content.length, contentType: file.contentType });
     else console.log(cliText(lang, 'download.saved', { bytes: file.content.length, path: out, type: file.contentType }));
     return;
   }
 
   if (command === 'delete') {
-    const id = options.id;
-    if (!id || id === true) throw new MailError('EWS_INVALID', '缺少 --id');
-    const { client: api } = await client();
-    await api.deleteMessage(String(id), { hard: Boolean(options.hard) });
+    const id = requireOption(options.id, '--id');
+    const account = await selectedAccount(options);
+    await mail.deleteMessage(account, id, { hard: Boolean(options.hard) });
     if (active.json) printJson({ ok: true, hard: Boolean(options.hard) });
     else console.log(cliText(lang, options.hard ? 'delete.hard' : 'delete.soft'));
     return;
   }
 
   if (command === 'mark') {
-    const id = options.id;
-    if (!id || id === true) throw new MailError('EWS_INVALID', '缺少 --id');
-    const { client: api } = await client();
-    await api.markRead(String(id), !options.unread);
+    const id = requireOption(options.id, '--id');
+    const account = await selectedAccount(options);
+    await mail.markRead(account, id, !options.unread);
     if (active.json) printJson({ ok: true, unread: Boolean(options.unread) });
     else console.log(cliText(lang, options.unread ? 'mark.unread' : 'mark.read'));
     return;

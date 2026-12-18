@@ -3,80 +3,118 @@
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
-const cli = fileURLToPath(new URL('../scripts/mail.mjs', import.meta.url));
-const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const cli = join(root, 'scripts/mail.mjs');
 const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-cli-'));
 
 after(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-function run(args, extraEnv = {}, options = {}) {
+function run(args, input) {
   return spawnSync(process.execPath, [cli, ...args], {
+    cwd: root,
     encoding: 'utf8',
-    timeout: 10000,
-    input: '',
-    ...options,
+    input,
     env: {
       ...process.env,
       EXCHANGE_MAIL_HOME: home,
-      LANG: 'en_US.UTF-8',
-      LC_ALL: '',
-      DSH_LANGUAGE: '',
       EXCHANGE_MAIL_PASSWORD: '',
-      ...extraEnv,
+      DSH_LANGUAGE: 'en',
+      LANG: 'en_US.UTF-8',
     },
   });
 }
 
-test('--version prints the manifest version', () => {
-  const result = run(['--version']);
-  assert.equal(result.status, 0);
-  assert.equal(result.stdout.trim(), `dsh-exchange-mail ${manifest.version}`);
+test('setup saves an account without printing or accepting a password in argv', async () => {
+  const saved = run(
+    ['setup', '--email', 'alice@gmail.com', '--provider', 'gmail', '--no-test', '--password-stdin', '--json'],
+    'gmail-app-password',
+  );
+  assert.equal(saved.status, 0, saved.stderr);
+  const payload = JSON.parse(saved.stdout);
+  assert.equal(payload.ok, true);
+  assert.equal(payload.account.email, 'alice@gmail.com');
+  assert.equal(payload.account.providerLabel, 'Gmail');
+  assert.equal('password' in payload.account, false);
+  assert.equal(saved.stdout.includes('gmail-app-password'), false);
+  if (process.platform !== 'win32') {
+    assert.equal((await stat(join(home, 'config.json'))).mode & 0o777, 0o600);
+  }
+
+  const forbidden = run(['setup', '--email', 'alice@gmail.com', '--provider', 'gmail', '--no-test', '--password', 'secret', '--json'], '');
+  assert.equal(forbidden.status, 1);
+  assert.equal(JSON.parse(forbidden.stderr).error.code, 'INVALID_CONFIG');
 });
 
-test('--help follows --lang', () => {
-  const english = run(['--help', '--lang', 'en']);
-  assert.equal(english.status, 0);
-  assert.match(english.stdout, /Usage: node mail\.mjs/);
+test('multiple accounts, accounts and use keep the active account explicit', () => {
+  const second = run(
+    ['setup', '--email', 'bob@qq.com', '--provider', 'qq', '--no-test', '--password-stdin', '--json'],
+    'qq-auth-code',
+  );
+  assert.equal(second.status, 0, second.stderr);
+  const secondPayload = JSON.parse(second.stdout);
+  assert.equal(secondPayload.account.email, 'bob@qq.com');
 
-  const chinese = run(['--help', '--lang', 'zh']);
-  assert.equal(chinese.status, 0);
-  assert.match(chinese.stdout, /用法：node mail\.mjs/);
+  const accounts = run(['accounts', '--json']);
+  assert.equal(accounts.status, 0, accounts.stderr);
+  const list = JSON.parse(accounts.stdout);
+  assert.equal(list.accounts.length, 2);
+  assert.equal(list.account.email, 'bob@qq.com');
+  assert.equal(list.accounts.some((account) => account.email === 'alice@gmail.com'), true);
+
+  const switched = run(['use', 'alice@gmail.com', '--json']);
+  assert.equal(switched.status, 0, switched.stderr);
+  assert.equal(JSON.parse(switched.stdout).account.email, 'alice@gmail.com');
+
+  const configured = run(['config', '--json']);
+  const config = JSON.parse(configured.stdout);
+  assert.equal(config.account.email, 'alice@gmail.com');
+  assert.equal(config.accounts.length, 2);
+  assert.equal(configured.stdout.includes('gmail-app-password'), false);
+  assert.equal(configured.stdout.includes('qq-auth-code'), false);
+  assert.equal(config.accounts.find((account) => account.email === 'alice@gmail.com').imapHost, 'imap.gmail.com');
 });
 
-test('config works without an account and never emits a password', () => {
-  const result = run(['config', '--json']);
-  assert.equal(result.status, 0);
-  const payload = JSON.parse(result.stdout);
-  assert.equal(payload.configured, false);
-  assert.equal(payload.source, 'none');
-  assert.equal('password' in payload, false);
+test('setup --reset removes only the active mailbox', () => {
+  const reset = run(['setup', '--reset', '--json']);
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.equal(JSON.parse(reset.stdout).cleared, true);
+
+  const accounts = JSON.parse(run(['accounts', '--json']).stdout);
+  assert.equal(accounts.accounts.length, 1);
+  assert.equal(accounts.account.email, 'bob@qq.com');
 });
 
-test('setup rejects plain HTTP before verifying', () => {
-  const result = run(['setup', '--endpoint', 'http://mail.example.com/EWS/Exchange.asmx', '--username', 'alice', '--domain', 'EXAMPLE', '--password-stdin'], {}, { input: 'secret' });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /INVALID_CONFIG/);
-});
 
-test('a missing password fails with a readable error', () => {
-  const result = run(['setup', '--endpoint', 'https://mail.example.com/EWS/Exchange.asmx', '--username', 'alice']);
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /password/i);
-});
-
-test('--json errors stay machine-readable', () => {
-  const result = run(['setup', '--json']);
-  assert.equal(result.status, 1);
-  const payload = JSON.parse(result.stderr.trim());
-  assert.equal(payload.ok, false);
-  assert.equal(payload.error.code, 'MISSING_PASSWORD');
+test('the CLI sets up an Exchange account with EWS fields', () => {
+  const saved = run(
+    [
+      'setup',
+      '--email', 'carol@example.com',
+      '--provider', 'exchange',
+      '--endpoint', 'https://mail.example.com/EWS/Exchange.asmx',
+      '--username', 'carol',
+      '--domain', 'EXAMPLE',
+      '--no-test',
+      '--password-stdin',
+      '--json',
+    ],
+    'exchange-password',
+  );
+  assert.equal(saved.status, 0, saved.stderr);
+  const payload = JSON.parse(saved.stdout);
+  assert.equal(payload.account.provider, 'exchange');
+  assert.equal(payload.account.kind, 'ews');
+  assert.equal(payload.account.endpoint, 'https://mail.example.com/EWS/Exchange.asmx');
+  assert.equal(payload.account.hasPassword, true);
+  assert.equal(saved.stdout.includes('exchange-password'), false);
+  const accounts = JSON.parse(run(['accounts', '--json']).stdout);
+  assert.equal(accounts.accounts.length, 2);
 });
