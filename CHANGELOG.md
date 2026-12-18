@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- Cache rendered message bodies for 30 minutes (in-memory, 32 MB cap) so re-opening a message is instant. Marking read patches the cache; delete and account setup changes evict it.
+- Cache resolved IMAP folders per connection for five minutes and skip the folder listing for INBOX; this removes a server round-trip from the common message-read path.
+
 ## 0.2.3
 
 - Handle asynchronous IMAP socket errors on every client, especially pooled idle connections, so a timeout can no longer become an uncaught exception and terminate the DSH Host.

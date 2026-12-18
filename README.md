@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.3 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.4 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 
@@ -37,7 +37,7 @@ The package name is kept as `dsh-exchange-mail` for compatibility with existing 
 - **Bilingual**: the panel follows the Host language; the CLI follows `--lang` or `LANG`.
 - **Theme and mobile**: follows the Host light/dark theme; narrow screens switch between list and reader views.
 - **No page reload**: the mail page stays loaded while moving between DSH panels; returning restores the account, folder, search, selected message, scroll position and an open composer.
-- **Fast list**: message list pages are cached per account (30 seconds fresh, stale-while-revalidate for up to five minutes), and the IMAP connection is reused instead of reconnecting for every status or list request. The refresh button bypasses the cache.
+- **Fast list and reader**: message list pages are cached per account (30 seconds fresh, stale-while-revalidate for up to five minutes), parsed message bodies are cached for 30 minutes, and the IMAP connection is reused instead of reconnecting for every status, list or read request. The refresh button bypasses the list cache.
 - **Star shortcut**: a star in the header opens a short dialog and links to the GitHub project page.
 
 ## Requirements

@@ -16,6 +16,7 @@ await config.saveAccount({ email: 'alice@example.com', provider: 'gmail', passwo
 
 let listCalls = 0;
 let readState = false;
+let messageCalls = 0;
 const fakeMail = {
   async listMessages() {
     listCalls += 1;
@@ -26,6 +27,10 @@ const fakeMail = {
       limit: 30,
       folder: 'inbox',
     };
+  },
+  async getMessage() {
+    messageCalls += 1;
+    return { id: 'msg-1', subject: 'Hello', bodyType: 'TEXT', body: 'Body', isRead: readState, attachments: [], inlineImages: 0 };
   },
   async markRead(_account, _id, read) {
     readState = read;
@@ -82,4 +87,25 @@ test('send and delete clear cached lists for the account', async () => {
   await call('POST', '/dsh-exchange-mail/api/delete', { id: 'msg-1' });
   await call('GET', '/dsh-exchange-mail/api/messages');
   assert.equal(listCalls, afterList + 1);
+});
+
+
+test('message bodies are cached and read/delete update or evict them', async () => {
+  listCalls = 0;
+  messageCalls = 0;
+  readState = false;
+  const first = json((await call('GET', '/dsh-exchange-mail/api/message?id=msg-1')).body);
+  const second = json((await call('GET', '/dsh-exchange-mail/api/message?id=msg-1')).body);
+  assert.equal(first.body, 'Body');
+  assert.equal(second.body, 'Body');
+  assert.equal(messageCalls, 1, 'the second open should reuse the body cache');
+
+  await call('POST', '/dsh-exchange-mail/api/read', { id: 'msg-1', read: true });
+  const afterRead = json((await call('GET', '/dsh-exchange-mail/api/message?id=msg-1')).body);
+  assert.equal(afterRead.isRead, true);
+  assert.equal(messageCalls, 1, 'read updates the cached body instead of refetching');
+
+  await call('POST', '/dsh-exchange-mail/api/delete', { id: 'msg-1' });
+  await call('GET', '/dsh-exchange-mail/api/message?id=msg-1');
+  assert.equal(messageCalls, 2, 'delete evicts the cached body');
 });
