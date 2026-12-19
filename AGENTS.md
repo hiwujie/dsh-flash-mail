@@ -4,7 +4,7 @@
 
 - `dsh-exchange-mail` is a general-purpose Exchange (EWS) + IMAP/SMTP mailbox bundle for DeepSeek Harness. It installs and uninstalls as one bundle. Multiple accounts coexist but views never aggregate them.
 - Keep it business-neutral: no company-specific hostnames, credentials, mailboxes or workflows.
-- Use only public Host extension points: `webServer.register`, `connection.requestRejection`, `slots`, `locale`, `shellEnv` and `systemPrompt`. Do not establish implicit dependencies on other plugins.
+- Use only public Host extension points: `webServer.register` with its `auth` policy, `slots`, `locale`, `shellEnv` and `systemPrompt`. Do not establish implicit dependencies on other plugins.
 
 ## Code conventions
 
@@ -23,7 +23,7 @@
 - Message ids must stay bound to their account (EWS wrapper, IMAP UIDVALIDITY). Never drop those checks while adding an operation.
 - Provider presets only supply hostnames/ports/domains. Exchange is a provider with `kind: 'ews'`; all other providers use the single IMAP/SMTP path in `lib/imap.js`.
 - Never return the password from the API. `publicAccount()` may expose masked values and `hasPassword` only.
-- Every path under `/dsh-exchange-mail/api/` must keep the `connection.requestRejection` check in `lib/index.js`.
+- Every path under `/dsh-exchange-mail/api/` must stay behind the route's `auth: 'required'` policy in `lib/index.js`; panel HTML and static assets are explicitly `auth: 'anonymous'`.
 - Message HTML must pass through `sanitizeHtml()` before entering the DOM. Do not add a raw-HTML path for a rendering request; fix the sanitizer instead.
 - Do not add native dialogs. The panel uses `openDialog()`; `window.alert/confirm/prompt` and native `<select>` are forbidden.
 - Remote images are allowed by design; document the tracking-pixel trade-off rather than silently proxying images.

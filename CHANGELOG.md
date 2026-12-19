@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Support DeepSeek Harness `^0.3.0-rc.4`: register WebServer auth policies directly (`required` for `/api/*`, `anonymous` for the panel and static assets) instead of the removed `connection.requestRejection` hook.
+
 ## 0.2.6
 
 - Keep the sidebar unread count and the list consistent: status responses now record mailbox counts, list-cache entries carry them, and a changed total/unread count bypasses the stale list. The Host notifies the panel when the badge grows, and the panel checks status again whenever it is shown.

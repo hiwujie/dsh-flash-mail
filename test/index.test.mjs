@@ -19,7 +19,6 @@ after(async () => {
 
 function setupPlugin() {
   const routes = [];
-  const rejections = [];
   let envContributor;
   let promptOptions;
   const ctx = {
@@ -60,20 +59,13 @@ function setupPlugin() {
         return () => {};
       },
     },
-    connection: {
-      requestRejection(request) {
-        rejections.push(request.url);
-        return request.authorized ? undefined : 401;
-      },
-    },
   };
   apply(ctx);
-  return { route: routes[0], routes, rejections, envContributor, promptOptions };
+  return { route: routes[0], routes, envContributor, promptOptions };
 }
 
-async function invoke(route, method, url, authorized = false) {
+async function invoke(route, method, url) {
   const request = fakeRequest(method, url);
-  request.authorized = authorized;
   const response = fakeResponse();
   await route.handler(request, response);
   return response;
@@ -83,24 +75,20 @@ test('the plugin row, client and module id use the same package name', () => {
   assert.equal(name, 'dsh-exchange-mail');
   assert.equal(PREFIX, '/dsh-exchange-mail');
   assert.equal(inject.includes('webServer'), true);
-  assert.equal(inject.includes('connection'), true);
+  assert.equal(inject.includes('connection'), false);
 });
 
-test('the panel loads without a Host session while every API route needs one', async () => {
-  const { route, rejections } = setupPlugin();
+test('the panel is anonymous while every API route uses Host admission', async () => {
+  const { route } = setupPlugin();
   assert.equal(route.kind, 'prefix');
   assert.equal(route.path, '/dsh-exchange-mail');
+  assert.equal(route.auth({ url: new URL('http://localhost/dsh-exchange-mail/panel/') }), 'anonymous');
+  assert.equal(route.auth({ url: new URL('http://localhost/dsh-exchange-mail/api/setup') }), 'required');
 
-  const panel = await invoke(route, 'GET', '/dsh-exchange-mail/panel/', false);
+  const panel = await invoke(route, 'GET', '/dsh-exchange-mail/panel/');
   assert.equal(panel.statusCode, 200);
-  assert.equal(rejections.length, 0);
 
-  const denied = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', false);
-  assert.equal(denied.statusCode, 401);
-  assert.deepEqual(rejections, ['/dsh-exchange-mail/api/setup']);
-  assert.equal(denied.body, '');
-
-  const allowed = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup', true);
+  const allowed = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup');
   assert.equal(allowed.statusCode, 200);
   assert.equal(json(allowed.body).account.configured, false);
 });

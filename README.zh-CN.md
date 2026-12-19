@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.2.6 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 
@@ -44,7 +44,7 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| 宿主 | DSH `>=0.2.0-rc.2 <0.3.0` |
+| 宿主 | DSH `^0.3.0-rc.4` |
 | Node.js | `>=22` |
 | 操作系统 | macOS、Linux、Windows |
 | Exchange | 暴露 HTTPS EWS 的 Exchange 或 Exchange Online |
@@ -174,7 +174,7 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 
 ## HTTP 接口
 
-所有路由挂在宿主端口的 `/dsh-exchange-mail` 下。`/api/` 下的路径需要宿主登录态（`ctx.connection.requestRejection`）；面板 HTML 公开，方便 iframe 在 cookie 可用前加载。
+所有路由挂在宿主端口的 `/dsh-exchange-mail` 下。宿主 WebServer 对 `/api/` 路径使用 `auth: 'required'` 策略，对面板与静态资源使用 `auth: 'anonymous'` 策略。
 
 | 方法与路径 | 说明 |
 | --- | --- |
@@ -198,7 +198,7 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 
 ## 安全
 
-- `/dsh-exchange-mail/api/*` 每个请求都需要宿主登录态；不发任何 CORS 头，只服务同源面板。
+- `/dsh-exchange-mail/api/*` 每个路由都使用宿主 WebServer 的 `required` 登录策略；不发任何 CORS 头，只服务同源面板。
 - Exchange 只允许 HTTPS。IMAP/SMTP 默认要求 TLS；非 993/465 端口强制 STARTTLS。`insecureTls` 是显式的仅证书校验开关。
 - 凭据只留在本机 `0600` 文件，或 headless 场景的 `EXCHANGE_MAIL_*` 环境变量；接口从不返回密码。
 - 正文先净化再渲染：脚本、样式、SVG/MathML、表单、媒体、事件属性、表现型颜色、`class`、`id`、`srcset` 与 `javascript:` 链接都会被移除；链接以 `noopener noreferrer` 打开。
@@ -212,7 +212,7 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 
 ```text
 lib/
-  index.js       宿主入口：路由、登录检查、Agent 提示、shell 环境
+  index.js       宿主入口：路由与登录策略、Agent 提示、shell 环境
   api.js         HTTP 层：面板资源、账号/设置/邮件接口、未读缓存
   config.js      多账号存储、旧配置迁移、EXCHANGE_MAIL_* 覆盖
   cache.js       加密、容量受限的列表与正文磁盘缓存
@@ -240,7 +240,7 @@ scripts/
 test/            Node 测试套件
 ```
 
-插件只使用宿主公开扩展点：`webServer.register`、`connection.requestRejection`、`slots`、`locale`、`shellEnv`、`systemPrompt`。
+插件只使用宿主公开扩展点：`webServer.register`（含 `auth` 策略）、`slots`、`locale`、`shellEnv`、`systemPrompt`。
 
 协议握手与模块边界见 [docs/zh-CN/architecture.md](docs/zh-CN/architecture.md)。
 

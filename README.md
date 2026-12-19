@@ -8,7 +8,7 @@
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.6 · DSH `>=0.2.0-rc.2 <0.3.0` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 
@@ -44,7 +44,7 @@ The package name is kept as `dsh-exchange-mail` for compatibility with existing 
 
 | Item | Requirement |
 | --- | --- |
-| Host | DSH `>=0.2.0-rc.2 <0.3.0` |
+| Host | DSH `^0.3.0-rc.4` |
 | Node.js | `>=22` |
 | Operating systems | macOS, Linux, Windows |
 | Exchange | An Exchange or Exchange Online deployment that exposes EWS over HTTPS |
@@ -174,7 +174,7 @@ Environment variables win over the stored file for the Exchange account:
 
 ## HTTP API
 
-All routes live under `/dsh-exchange-mail` on the Host port. Every `/api/` route requires the Host session (`ctx.connection.requestRejection`); the panel HTML is public so the iframe can load before cookies are available.
+All routes live under `/dsh-exchange-mail` on the Host port. The Host WebServer applies `auth: 'required'` to every `/api/` route and `auth: 'anonymous'` to the panel and static assets.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -198,7 +198,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`. The 
 
 ## Security
 
-- Every `/dsh-exchange-mail/api/*` request requires the Host session; no CORS headers, same-origin use only.
+- Every `/dsh-exchange-mail/api/*` request is registered with the Host WebServer's `required` auth policy; no CORS headers, same-origin use only.
 - Exchange endpoints are HTTPS-only. IMAP/SMTP require TLS by default; non-993/465 ports require STARTTLS. `insecureTls` is an explicit certificate-only switch.
 - Credentials stay local in a `0600` file, or in `EXCHANGE_MAIL_*` environment variables for headless use. The API never returns passwords.
 - Message HTML is sanitized before rendering: scripts, styles, SVG/MathML, forms, media, event attributes, presentational colors, `class`, `id`, `srcset` and `javascript:` links are removed; links open with `noopener noreferrer`.
@@ -212,7 +212,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`. The 
 
 ```text
 lib/
-  index.js       Host entry: routes, login check, agent note, shell env
+  index.js       Host entry: routes and auth policy, agent note, shell env
   api.js         HTTP layer: panel assets, account/setup/mail routes, unread cache
   config.js      Multi-account store, legacy migration, EXCHANGE_MAIL_* overrides
   cache.js       Encrypted, bounded on-disk cache for lists and message bodies
@@ -240,7 +240,7 @@ scripts/
 test/            Node test runner suite
 ```
 
-The plugin only uses public Host extension points: `webServer.register`, `connection.requestRejection`, `slots`, `locale`, `shellEnv` and `systemPrompt`.
+The plugin only uses public Host extension points: `webServer.register` (including its `auth` policy), `slots`, `locale`, `shellEnv` and `systemPrompt`.
 
 For the protocol handshake and module boundaries, see [docs/en/architecture.md](docs/en/architecture.md).
 

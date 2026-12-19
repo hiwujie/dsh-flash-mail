@@ -55,7 +55,7 @@ NTLM authenticates a TCP/TLS connection, so the EWS client pins one keep-alive s
 
 ## HTTP surface
 
-Every `/dsh-exchange-mail/api/*` request calls `ctx.connection.requestRejection`; panel HTML is public. The API sends no CORS headers, uses `cache-control: no-store` and `x-content-type-options: nosniff`, and serves HTML with a restrictive CSP. Account selection is `POST /api/accounts/select`; all later mail routes resolve the active account.
+The Host WebServer requires its authenticated session for every `/dsh-exchange-mail/api/*` route; the panel HTML and static assets are anonymous. The API sends no CORS headers, uses `cache-control: no-store` and `x-content-type-options: nosniff`, and serves HTML with a restrictive CSP. Account selection is `POST /api/accounts/select`; all later mail routes resolve the active account.
 
 The sidebar unread badge polls `/api/unread`, which caches per account for 45 seconds and shares in-flight reads; read/delete and account save/reset invalidate it. The panel also posts immediate counts to the Host after read/delete. Fresh status responses update a per-account mailbox count, and list-cache entries carry the count they were fetched with; a changed total or a rise in unread bypasses the stale entry. When the badge grows the Host notifies the persistent iframe, and on reactivation the panel checks status and refreshes the list only if counts changed.
 

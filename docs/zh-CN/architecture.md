@@ -55,7 +55,7 @@ NTLM 认证的是 TCP/TLS 连接，因此 EWS 客户端固定单 socket keep-ali
 
 ## HTTP 边界
 
-所有 `/dsh-exchange-mail/api/*` 请求都先经过 `ctx.connection.requestRejection`；面板 HTML 公开。接口不发 CORS 头，统一 `cache-control: no-store` 与 `x-content-type-options: nosniff`，HTML 带严格 CSP。账号切换使用 `POST /api/accounts/select`；之后的邮件接口都解析当前账号。
+宿主 WebServer 对所有 `/dsh-exchange-mail/api/*` 路由要求登录态；面板 HTML 与静态资源匿名。接口不发 CORS 头，统一 `cache-control: no-store` 与 `x-content-type-options: nosniff`，HTML 带严格 CSP。账号切换使用 `POST /api/accounts/select`；之后的邮件接口都解析当前账号。
 
 侧栏未读角标轮询 `/api/unread`，按账号缓存 45 秒并复用 in-flight 请求；读信、删除、保存/清除账号会使缓存失效。面板读信/删除后还会把当前未读数直接回推给宿主。新的 status 响应会记录每个账号的邮箱计数，列表缓存也记录抓取时的计数；总数变化或未读数增加会让旧列表失效。角标增加时宿主会通知常驻 iframe，切回邮件面板时再检查一次 status，只有计数真的变化才刷新列表。
 

@@ -14,7 +14,7 @@ Do not include real credentials, private keys, mailbox contents or production ho
 
 `dsh-exchange-mail` is a local-first Exchange/EWS + IMAP/SMTP mail client with a deliberately small surface:
 
-- **The API needs the Host session.** Every `/dsh-exchange-mail/api/*` request goes through `ctx.connection.requestRejection`. The API sends no CORS headers and is meant for the same-origin panel.
+- **The API needs the Host session.** Every `/dsh-exchange-mail/api/*` route is registered with the Host WebServer's `auth: 'required'` policy. Panel HTML and static assets are explicitly anonymous. The API sends no CORS headers and is meant for the same-origin panel.
 - **Transport encryption is required.** Exchange endpoints must be `https://`; IMAP/SMTP use implicit TLS or STARTTLS (non-993/465 ports force STARTTLS). `insecureTls` skips certificate verification only when the user explicitly enables it; it is not a silent default.
 - **Encrypted disk cache.** Message lists and bodies are written to `~/.dsh-exchange-mail/cache` as gzip-compressed AES-256-GCM records. `cache.key` and cache files are `0600`; directories are `0700`. The key is local, so this prevents accidental plaintext exposure but not an attacker who can read the whole home directory. Delete the cache directory to clear it; setup changes clear it automatically.
 - **Credentials stay on the machine.** Multiple accounts and their passwords are stored in `~/.dsh-exchange-mail/config.json` with mode `0600` (POSIX), or the active Exchange account can use `EXCHANGE_MAIL_*` environment variables. `publicAccount()` never returns a password; the panel and CLI receive masked values and `hasPassword` only.
