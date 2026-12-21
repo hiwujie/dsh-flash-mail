@@ -48,7 +48,7 @@ test('the mailbox iframe is hosted in the persistent shell.bottom slot', () => {
   plugin.apply(ctx);
   assert.ok(registered.has('main'));
   assert.ok(registered.has('shell.bottom'));
-  assert.equal(registered.get('main').options.key, 'dsh-exchange-mail');
+  assert.equal(registered.get('main').options.key, 'dsh-flash-mail');
   assert.notEqual(registered.get('main').component, registered.get('shell.bottom').component);
   assert.equal(plugin.MailPanel, registered.get('main').component);
   assert.equal(plugin.MailFrame, registered.get('shell.bottom').component);

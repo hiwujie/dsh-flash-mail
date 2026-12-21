@@ -3,7 +3,7 @@
 `dsh-flash-mail` 是一个 DSH 组合包，在同一套账号列表之上提供三个入口：
 
 1. 侧边栏面板（同源页面）。
-2. `/dsh-exchange-mail/api/*` JSON 接口。
+2. `/dsh-flash-mail/api/*` JSON 接口。
 3. 终端与 Agent 使用的 CLI（`scripts/mail.mjs`）。
 
 Exchange 账号走 EWS + NTLMv2；其他服务商走 IMAP/SMTP。三个入口共用同一份账号列表与当前账号；界面只显示当前邮箱，不做聚合。
@@ -12,9 +12,9 @@ Exchange 账号走 EWS + NTLMv2；其他服务商走 IMAP/SMTP。三个入口共
 
 | 文件 | 作用 |
 | --- | --- |
-| `lib/index.js` | 宿主入口：路由前缀、登录态检查、Agent 提示、`DSH_EXCHANGE_MAIL_CLI`。 |
+| `lib/index.js` | 宿主入口：路由前缀、登录态检查、Agent 提示、`DSH_FLASH_MAIL_CLI`。 |
 | `lib/api.js` | HTTP 层：面板资源、账号/设置/邮件接口、未读缓存、CSP。 |
-| `lib/config.js` | 多账号存储：`config.json`（0600）、旧 Exchange 配置迁移、`EXCHANGE_MAIL_*` 覆盖。 |
+| `lib/config.js` | 多账号存储：`config.json`（0600）、旧 Exchange 配置迁移、`FLASH_MAIL_*` 覆盖。 |
 | `lib/providers.js` | 服务商预设：Exchange（EWS）与 IMAP/SMTP 主机、端口、域名。 |
 | `lib/mail.js` | 统一分发：按账号类型选择 EWS 或 IMAP/SMTP。 |
 | `lib/ews.js` | EWS SOAP 调用与 NTLM 握手，并给 EWS 邮件 ID 加账号包装。 |
@@ -33,7 +33,7 @@ Exchange 账号走 EWS + NTLMv2；其他服务商走 IMAP/SMTP。三个入口共
 - `provider: "exchange"`：`endpoint`、`username`、`domain`、`password`、`insecureTls`；
 - IMAP 服务商（`gmail`、`qq`、`163`、`126`、`yeah`、`outlook`、`icloud`、`yahoo`、`custom`）：`imapHost`、`imapPort`、`imapSecure`、`smtpHost`、`smtpPort`、`smtpSecure`、`password`、`insecureTls`。
 
-旧版单 Exchange 配置（endpoint/username/password/domain）在首次读取时会被识别，转换成单个 Exchange 账号并以版本 2 写回。`EXCHANGE_MAIL_*` 环境变量在内存里覆盖当前 Exchange 账号，不写回文件。接口只返回 `hasPassword` 与脱敏值，不返回密码。
+旧版单 Exchange 配置（endpoint/username/password/domain）在首次读取时会被识别，转换成单个 Exchange 账号并以版本 2 写回。`FLASH_MAIL_*` 环境变量在内存里覆盖当前 Exchange 账号，不写回文件。接口只返回 `hasPassword` 与脱敏值，不返回密码。
 
 按 id（IMAP 也可按邮箱+服务商）更新账号；新密码为空时沿用旧密码。新建或保存的账号会成为当前账号；删除当前账号后回落到第一个剩余账号。
 
@@ -55,7 +55,7 @@ NTLM 认证的是 TCP/TLS 连接，因此 EWS 客户端固定单 socket keep-ali
 
 ## HTTP 边界
 
-宿主 WebServer 对所有 `/dsh-exchange-mail/api/*` 路由要求登录态；面板 HTML 与静态资源匿名。接口不发 CORS 头，统一 `cache-control: no-store` 与 `x-content-type-options: nosniff`，HTML 带严格 CSP。账号切换使用 `POST /api/accounts/select`；之后的邮件接口都解析当前账号。
+宿主 WebServer 对所有 `/dsh-flash-mail/api/*` 路由要求登录态；面板 HTML 与静态资源匿名。接口不发 CORS 头，统一 `cache-control: no-store` 与 `x-content-type-options: nosniff`，HTML 带严格 CSP。账号切换使用 `POST /api/accounts/select`；之后的邮件接口都解析当前账号。
 
 侧栏未读角标轮询 `/api/unread`，按账号缓存 45 秒并复用 in-flight 请求；读信、删除、保存/清除账号会使缓存失效。面板读信/删除后还会把当前未读数直接回推给宿主。新的 status 响应会记录每个账号的邮箱计数，列表缓存也记录抓取时的计数；总数变化或未读数增加会让旧列表失效。角标增加时宿主会通知常驻 iframe，切回邮件面板时再检查一次 status，只有计数真的变化才刷新列表。
 

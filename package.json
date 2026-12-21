@@ -11,7 +11,7 @@
   "type": "module",
   "main": "lib/index.js",
   "bin": {
-    "dsh-exchange-mail": "scripts/mail.mjs"
+    "dsh-flash-mail": "scripts/mail.mjs"
   },
   "exports": {
     ".": "./lib/index.js",

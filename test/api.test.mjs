@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { createApiHandler } from '../lib/api.js';
 import { fakeRequest, fakeResponse, json } from './helpers.mjs';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-api-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-api-'));
+process.env.FLASH_MAIL_HOME = home;
 
 const calls = [];
 const fakeMail = {
@@ -58,11 +58,11 @@ const fakeMail = {
 };
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
-const handler = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
+const handler = createApiHandler({ prefix: '/dsh-flash-mail', mail: fakeMail });
 
 async function call(method, url, body) {
   const response = fakeResponse();
@@ -71,39 +71,39 @@ async function call(method, url, body) {
 }
 
 test('panel HTML is served with a restrictive CSP and the mount point redirects', async () => {
-  const panel = await call('GET', '/dsh-exchange-mail/panel/');
+  const panel = await call('GET', '/dsh-flash-mail/panel/');
   assert.equal(panel.statusCode, 200);
   assert.match(panel.headers['content-type'], /text\/html/);
   assert.match(panel.headers['content-security-policy'], /frame-ancestors 'self'/);
   assert.equal(panel.headers['cache-control'], 'no-store');
 
-  const redirect = await call('GET', '/dsh-exchange-mail');
+  const redirect = await call('GET', '/dsh-flash-mail');
   assert.equal(redirect.statusCode, 302);
-  assert.equal(redirect.headers.location, '/dsh-exchange-mail/panel/');
+  assert.equal(redirect.headers.location, '/dsh-flash-mail/panel/');
 
-  const missing = await call('GET', '/dsh-exchange-mail/panel/not-a-file');
+  const missing = await call('GET', '/dsh-flash-mail/panel/not-a-file');
   assert.equal(missing.statusCode, 404);
 });
 
 test('a fresh install reports no accounts and unconfigured mail routes return 409', async () => {
-  const setup = await call('GET', '/dsh-exchange-mail/api/setup');
+  const setup = await call('GET', '/dsh-flash-mail/api/setup');
   assert.equal(setup.statusCode, 200);
   const payload = json(setup.body);
   assert.equal(payload.account.configured, false);
   assert.equal(payload.accounts.length, 0);
   assert.ok(payload.providers.some((provider) => provider.id === 'gmail'));
 
-  const messages = await call('GET', '/dsh-exchange-mail/api/messages');
+  const messages = await call('GET', '/dsh-flash-mail/api/messages');
   assert.equal(messages.statusCode, 409);
   assert.equal(json(messages.body).error.code, 'NOT_CONFIGURED');
 
-  const unread = await call('GET', '/dsh-exchange-mail/api/unread');
+  const unread = await call('GET', '/dsh-flash-mail/api/unread');
   assert.equal(unread.statusCode, 200);
   assert.equal(json(unread.body).unreadCount, 0);
 });
 
 test('setup saves a preset account without exposing the password', async () => {
-  const saved = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+  const saved = await call('POST', '/dsh-flash-mail/api/setup/save', {
     email: 'alice@gmail.com',
     provider: 'gmail',
     password: 'gmail-app-password',
@@ -120,7 +120,7 @@ test('setup saves a preset account without exposing the password', async () => {
 });
 
 test('connection tests use the preset servers and accept a candidate without saving it', async () => {
-  const response = await call('POST', '/dsh-exchange-mail/api/setup/test', {
+  const response = await call('POST', '/dsh-flash-mail/api/setup/test', {
     email: 'bob@qq.com',
     provider: 'qq',
     password: 'qq-auth-code',
@@ -129,12 +129,12 @@ test('connection tests use the preset servers and accept a candidate without sav
   assert.equal(json(response.body).smtp.verified, true);
   assert.ok(calls.some((entry) => entry[0] === 'verify' && entry[1] === 'bob@qq.com'));
 
-  const setup = json((await call('GET', '/dsh-exchange-mail/api/setup')).body);
+  const setup = json((await call('GET', '/dsh-flash-mail/api/setup')).body);
   assert.equal(setup.accounts.length, 1);
 });
 
 test('multiple accounts save, activate and switch by id', async () => {
-  const second = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+  const second = await call('POST', '/dsh-flash-mail/api/setup/save', {
     email: 'bob@qq.com',
     provider: 'qq',
     password: 'qq-auth-code',
@@ -145,17 +145,17 @@ test('multiple accounts save, activate and switch by id', async () => {
   assert.equal(afterSecond.account.email, 'bob@qq.com');
 
   const gmail = afterSecond.accounts.find((account) => account.email === 'alice@gmail.com');
-  const switched = await call('POST', '/dsh-exchange-mail/api/accounts/select', { id: gmail.id });
+  const switched = await call('POST', '/dsh-flash-mail/api/accounts/select', { id: gmail.id });
   assert.equal(switched.statusCode, 200);
   assert.equal(json(switched.body).account.email, 'alice@gmail.com');
 
-  const status = await call('GET', '/dsh-exchange-mail/api/status');
+  const status = await call('GET', '/dsh-flash-mail/api/status');
   assert.equal(status.statusCode, 200);
   assert.equal(json(status.body).account.email, 'alice@gmail.com');
 });
 
 test('messages, reading, sending and attachments all use the active account', async () => {
-  const list = await call('GET', '/dsh-exchange-mail/api/messages?folder=inbox&filter=unread&q=hello&limit=10');
+  const list = await call('GET', '/dsh-flash-mail/api/messages?folder=inbox&filter=unread&q=hello&limit=10');
   assert.equal(list.statusCode, 200);
   assert.equal(json(list.body).items[0].id, 'msg-1');
   const listCall = calls.findLast((entry) => entry[0] === 'list');
@@ -163,16 +163,16 @@ test('messages, reading, sending and attachments all use the active account', as
   assert.equal(listCall[2].filter, 'unread');
   assert.equal(listCall[2].query, 'hello');
 
-  const message = await call('GET', '/dsh-exchange-mail/api/message?id=msg-1');
+  const message = await call('GET', '/dsh-flash-mail/api/message?id=msg-1');
   assert.equal(message.statusCode, 200);
   assert.equal(json(message.body).subject, 'Hello');
   assert.equal(calls.findLast((entry) => entry[0] === 'read')[3], 'url');
 
-  const mark = await call('POST', '/dsh-exchange-mail/api/read', { id: 'msg-1', read: false });
+  const mark = await call('POST', '/dsh-flash-mail/api/read', { id: 'msg-1', read: false });
   assert.equal(mark.statusCode, 200);
   assert.equal(calls.findLast((entry) => entry[0] === 'mark')[3], false);
 
-  const send = await call('POST', '/dsh-exchange-mail/api/send', {
+  const send = await call('POST', '/dsh-flash-mail/api/send', {
     to: 'someone@example.com',
     cc: 'copy@example.com',
     subject: 'Test',
@@ -184,14 +184,14 @@ test('messages, reading, sending and attachments all use the active account', as
   assert.deepEqual(sendCall[2].to, ['someone@example.com']);
   assert.deepEqual(sendCall[2].cc, ['copy@example.com']);
 
-  const attachment = await call('GET', '/dsh-exchange-mail/api/attachment?item=msg-1&attachment=0');
+  const attachment = await call('GET', '/dsh-flash-mail/api/attachment?item=msg-1&attachment=0');
   assert.equal(attachment.statusCode, 200);
   assert.equal(attachment.headers['content-type'], 'text/plain');
   assert.equal(attachment.body, 'hello');
 });
 
 test('invalid input is rejected and deleting an account falls back to another', async () => {
-  const invalid = await call('POST', '/dsh-exchange-mail/api/setup/save', {
+  const invalid = await call('POST', '/dsh-flash-mail/api/setup/save', {
     email: 'custom@example.com',
     provider: 'custom',
     password: 'x',
@@ -199,19 +199,19 @@ test('invalid input is rejected and deleting an account falls back to another', 
   assert.equal(invalid.statusCode, 400);
   assert.equal(json(invalid.body).error.code, 'INVALID_CONFIG');
 
-  const noRecipient = await call('POST', '/dsh-exchange-mail/api/send', { to: 'not-an-address', subject: 'x', text: 'x' });
+  const noRecipient = await call('POST', '/dsh-flash-mail/api/send', { to: 'not-an-address', subject: 'x', text: 'x' });
   assert.equal(noRecipient.statusCode, 400);
   assert.equal(json(noRecipient.body).error.code, 'MAIL_INVALID');
 
-  const setup = json((await call('GET', '/dsh-exchange-mail/api/setup')).body);
-  const deleted = await call('POST', '/dsh-exchange-mail/api/setup/reset', { id: setup.account.id });
+  const setup = json((await call('GET', '/dsh-flash-mail/api/setup')).body);
+  const deleted = await call('POST', '/dsh-flash-mail/api/setup/reset', { id: setup.account.id });
   assert.equal(deleted.statusCode, 200);
   const payload = json(deleted.body);
   assert.equal(payload.accounts.length, 1);
   assert.equal(payload.account.email, 'bob@qq.com');
 
-  const method = await call('POST', '/dsh-exchange-mail/api/setup');
+  const method = await call('POST', '/dsh-flash-mail/api/setup');
   assert.equal(method.statusCode, 405);
-  const unknown = await call('GET', '/dsh-exchange-mail/api/unknown');
+  const unknown = await call('GET', '/dsh-flash-mail/api/unknown');
   assert.equal(unknown.statusCode, 404);
 });

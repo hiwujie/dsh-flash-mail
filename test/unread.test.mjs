@@ -10,8 +10,8 @@ import { createApiHandler } from '../lib/api.js';
 import * as config from '../lib/config.js';
 import { fakeRequest, fakeResponse, json } from './helpers.mjs';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-unread-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-unread-'));
+process.env.FLASH_MAIL_HOME = home;
 await config.saveAccount({
   email: 'alice@example.com',
   provider: 'exchange',
@@ -35,10 +35,10 @@ const fakeMail = {
   },
 };
 
-const handler = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
+const handler = createApiHandler({ prefix: '/dsh-flash-mail', mail: fakeMail });
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -50,27 +50,27 @@ async function call(method, url, body) {
 
 test('unread endpoint caches the active account count', async () => {
   statusCalls = 0;
-  const first = json((await call('GET', '/dsh-exchange-mail/api/unread')).body);
+  const first = json((await call('GET', '/dsh-flash-mail/api/unread')).body);
   assert.equal(first.connected, true);
   assert.equal(first.unreadCount, 7);
-  const second = json((await call('GET', '/dsh-exchange-mail/api/unread')).body);
+  const second = json((await call('GET', '/dsh-flash-mail/api/unread')).body);
   assert.equal(second.unreadCount, 7);
   assert.equal(statusCalls, 1);
 });
 
 test('refresh bypasses the cache and read/delete invalidate it', async () => {
   statusCalls = 0;
-  await call('GET', '/dsh-exchange-mail/api/unread?refresh=1');
-  await call('GET', '/dsh-exchange-mail/api/unread');
+  await call('GET', '/dsh-flash-mail/api/unread?refresh=1');
+  await call('GET', '/dsh-flash-mail/api/unread');
   assert.equal(statusCalls, 1);
 
-  const read = await call('POST', '/dsh-exchange-mail/api/read', { id: 'ews:msg', read: true });
+  const read = await call('POST', '/dsh-flash-mail/api/read', { id: 'ews:msg', read: true });
   assert.equal(read.statusCode, 200);
-  await call('GET', '/dsh-exchange-mail/api/unread');
+  await call('GET', '/dsh-flash-mail/api/unread');
   assert.equal(statusCalls, 2);
 
-  const removed = await call('POST', '/dsh-exchange-mail/api/delete', { id: 'ews:msg' });
+  const removed = await call('POST', '/dsh-flash-mail/api/delete', { id: 'ews:msg' });
   assert.equal(removed.statusCode, 200);
-  await call('GET', '/dsh-exchange-mail/api/unread');
+  await call('GET', '/dsh-flash-mail/api/unread');
   assert.equal(statusCalls, 3);
 });

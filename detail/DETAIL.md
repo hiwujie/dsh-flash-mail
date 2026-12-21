@@ -10,7 +10,7 @@ The panel opens on a setup card instead of an empty mailbox:
 - **IMAP/SMTP** — mailbox, password or authorization code, IMAP and SMTP hosts/ports, optional certificate-skip switch.
 - **Exchange** — EWS URL (`https://mail.company.com/EWS/Exchange.asmx`), NTLM domain, username and password.
 - **Test connection** verifies EWS or IMAP+SMTP without saving.
-- **Save and open** stores the account in `~/.dsh-exchange-mail/config.json` (`0600` on POSIX) and opens it.
+- **Save and open** stores the account in `~/.dsh-flash-mail/config.json` (`0600` on POSIX) and opens it.
 - The gear edits the current account; **Add another mailbox** adds one; **Delete this mailbox** removes only the current account. Leaving the password empty keeps the stored one. The header dropdown switches accounts.
 
 A legacy single-Exchange config is migrated into the account list automatically on first read.
@@ -38,20 +38,20 @@ A legacy single-Exchange config is migrated into the account list automatically 
 - `list`, `read`, `send`, `download`, `mark`, `delete`
 - `--account <id|email>`, `--json`, `--lang zh|en`
 
-The Host registers `DSH_EXCHANGE_MAIL_CLI` / `DSH_EXCHANGE_MAIL_CONFIG` and injects a short usage note into the agent context.
+The Host registers `DSH_FLASH_MAIL_CLI` / `DSH_FLASH_MAIL_CONFIG` and injects a short usage note into the agent context.
 
 ## Configuration
 
-The file is `~/.dsh-exchange-mail/config.json`; `EXCHANGE_MAIL_HOME` moves it. Stored account lists and the active account are private to the local profile; the API returns only masked addresses and `hasPassword`.
+The file is `~/.dsh-flash-mail/config.json`; `FLASH_MAIL_HOME` moves it. Stored account lists and the active account are private to the local profile; the API returns only masked addresses and `hasPassword`.
 
-For headless Exchange use, `EXCHANGE_MAIL_ENDPOINT`, `EXCHANGE_MAIL_USERNAME`, `EXCHANGE_MAIL_PASSWORD`, `EXCHANGE_MAIL_DOMAIN`, `EXCHANGE_MAIL_EMAIL`, `EXCHANGE_MAIL_DISPLAY_NAME` and `EXCHANGE_MAIL_INSECURE_TLS` override the active Exchange account. `EXCHANGE_MAIL_PASSWORD` is also read by CLI `setup`.
+For headless Exchange use, `FLASH_MAIL_ENDPOINT`, `FLASH_MAIL_USERNAME`, `FLASH_MAIL_PASSWORD`, `FLASH_MAIL_DOMAIN`, `FLASH_MAIL_EMAIL`, `FLASH_MAIL_DISPLAY_NAME` and `FLASH_MAIL_INSECURE_TLS` override the active Exchange account. `FLASH_MAIL_PASSWORD` is also read by CLI `setup`.
 
 ## Security and limits
 
-- `/dsh-exchange-mail/api/*` requires the Host session. Exchange is HTTPS-only; IMAP/SMTP require TLS/STARTTLS. `insecureTls` only skips certificate verification.
+- `/dsh-flash-mail/api/*` requires the Host session. Exchange is HTTPS-only; IMAP/SMTP require TLS/STARTTLS. `insecureTls` only skips certificate verification.
 - Message HTML is sanitized before rendering; scripts, styles, SVG/MathML, forms, event attributes and `javascript:` links are removed.
 - Remote images can be tracking pixels.
-- Attachments are cached in process memory for ten minutes, 32 MB total, keyed by account. Lists and bodies are also written to `~/.dsh-exchange-mail/cache`, encrypted with AES-256-GCM and gzip; files and the local key are 0600, directories 0700. Delete that directory to clear the cache.
+- Attachments are cached in process memory for ten minutes, 32 MB total, keyed by account. Lists and bodies are also written to `~/.dsh-flash-mail/cache`, encrypted with AES-256-GCM and gzip; files and the local key are 0600, directories 0700. Delete that directory to clear the cache.
 - No OAuth2 / Modern Auth, no calendar/shared mailboxes, no cross-account aggregation.
 - Drafts are read-only; outgoing attachments are not supported; search covers subject and sender only.
 - IMAP attachment filtering reads BODYSTRUCTURE and can be slow on huge mailboxes.

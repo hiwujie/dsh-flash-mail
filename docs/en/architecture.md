@@ -3,7 +3,7 @@
 `dsh-flash-mail` is one DSH bundle with three surfaces over two mail transports:
 
 1. A sidebar panel served as a same-origin page.
-2. A JSON API under `/dsh-exchange-mail/api/*`.
+2. A JSON API under `/dsh-flash-mail/api/*`.
 3. A CLI (`scripts/mail.mjs`) for terminals and agents.
 
 Exchange accounts use EWS + NTLMv2; every other provider uses IMAP/SMTP. The account list and the active-account switch are shared by all three surfaces; views never aggregate mailboxes.
@@ -12,9 +12,9 @@ Exchange accounts use EWS + NTLMv2; every other provider uses IMAP/SMTP. The acc
 
 | File | Role |
 | --- | --- |
-| `lib/index.js` | Host entry: registers the prefix, Host-session check, agent note and `DSH_EXCHANGE_MAIL_CLI`. |
+| `lib/index.js` | Host entry: registers the prefix, Host-session check, agent note and `DSH_FLASH_MAIL_CLI`. |
 | `lib/api.js` | HTTP layer: panel assets, account/setup/mail routes, unread cache, CSP. |
-| `lib/config.js` | Multi-account store: `config.json` (0600), legacy Exchange migration, `EXCHANGE_MAIL_*` overrides. |
+| `lib/config.js` | Multi-account store: `config.json` (0600), legacy Exchange migration, `FLASH_MAIL_*` overrides. |
 | `lib/providers.js` | Provider presets: Exchange (EWS) and IMAP/SMTP hostnames, ports, domains. |
 | `lib/mail.js` | Unified dispatch: chooses EWS or IMAP/SMTP by account kind. |
 | `lib/ews.js` | EWS SOAP calls and the NTLM handshake; also wraps EWS message ids per account. |
@@ -33,7 +33,7 @@ Exchange accounts use EWS + NTLMv2; every other provider uses IMAP/SMTP. The acc
 - `provider: "exchange"` with `endpoint`, `username`, `domain`, `password`, `insecureTls`;
 - an IMAP provider (`gmail`, `qq`, `163`, `126`, `yeah`, `outlook`, `icloud`, `yahoo`, `custom`) with `imapHost`, `imapPort`, `imapSecure`, `smtpHost`, `smtpPort`, `smtpSecure`, `password`, `insecureTls`.
 
-A legacy single-Exchange file (endpoint/username/password/domain) is detected on first read, converted to one Exchange account and written back as version 2. Environment `EXCHANGE_MAIL_*` values override the active Exchange account in memory and are never written to the file. Passwords are never returned by the API; only `hasPassword` and masked values leave the store.
+A legacy single-Exchange file (endpoint/username/password/domain) is detected on first read, converted to one Exchange account and written back as version 2. Environment `FLASH_MAIL_*` values override the active Exchange account in memory and are never written to the file. Passwords are never returned by the API; only `hasPassword` and masked values leave the store.
 
 Saving edits by id (or by email+provider for IMAP); a missing password keeps the stored one. New or saved accounts become active. Deleting the active account falls back to the first remaining account.
 
@@ -55,7 +55,7 @@ NTLM authenticates a TCP/TLS connection, so the EWS client pins one keep-alive s
 
 ## HTTP surface
 
-The Host WebServer requires its authenticated session for every `/dsh-exchange-mail/api/*` route; the panel HTML and static assets are anonymous. The API sends no CORS headers, uses `cache-control: no-store` and `x-content-type-options: nosniff`, and serves HTML with a restrictive CSP. Account selection is `POST /api/accounts/select`; all later mail routes resolve the active account.
+The Host WebServer requires its authenticated session for every `/dsh-flash-mail/api/*` route; the panel HTML and static assets are anonymous. The API sends no CORS headers, uses `cache-control: no-store` and `x-content-type-options: nosniff`, and serves HTML with a restrictive CSP. Account selection is `POST /api/accounts/select`; all later mail routes resolve the active account.
 
 The sidebar unread badge polls `/api/unread`, which caches per account for 45 seconds and shares in-flight reads; read/delete and account save/reset invalidate it. The panel also posts immediate counts to the Host after read/delete. Fresh status responses update a per-account mailbox count, and list-cache entries carry the count they were fetched with; a changed total or a rise in unread bypasses the stale entry. When the badge grows the Host notifies the persistent iframe, and on reactivation the panel checks status and refreshes the list only if counts changed.
 

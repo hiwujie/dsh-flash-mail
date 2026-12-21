@@ -8,11 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDiskCache } from '../lib/cache.js';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-cache-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-cache-'));
+process.env.FLASH_MAIL_HOME = home;
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 

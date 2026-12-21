@@ -16,11 +16,11 @@
 
 ---
 
-> **Secondary-development fork**: this project is a modified fork of [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail) (AGPL-3.0-only), modified on 2026-12-21. Original copyright remains with Martin. Fork source: [hiwujie/dsh-flash-mail](https://github.com/hiwujie/dsh-flash-mail), released under the same AGPL-3.0-only license. Changes so far: npm package name and plugin id renamed to `dsh-flash-mail`, publish metadata pointed at this repository, and the verify script adapted for unscoped and scoped package names while keeping upstream attribution. Development and release notes: [FORK_NOTES.md](https://github.com/hiwujie/dsh-flash-mail/blob/main/FORK_NOTES.md).
+> **Secondary-development fork**: this project is a modified fork of [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail) (AGPL-3.0-only), modified on 2026-12-21. Original copyright remains with Martin. Fork source: [hiwujie/dsh-flash-mail](https://github.com/hiwujie/dsh-flash-mail), released under the same AGPL-3.0-only license. Changes so far: npm package name and plugin id renamed to `dsh-flash-mail`, runtime identifiers renamed as well (route prefix `/dsh-flash-mail`, config directory `~/.dsh-flash-mail`, CLI name, `FLASH_MAIL_*` / `DSH_FLASH_MAIL_*` env vars and internal slot keys), publish metadata pointed at this repository, and the verify script adapted for unscoped and scoped package names while keeping upstream attribution. Development and release notes: [FORK_NOTES.md](https://github.com/hiwujie/dsh-flash-mail/blob/main/FORK_NOTES.md).
 
 `dsh-flash-mail` adds a **Mail** entry to the DSH sidebar. One account can be an on-premises Exchange/Exchange Online mailbox over EWS + NTLM; others can be Gmail, QQ/Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo or any custom IMAP/SMTP mailbox. Several mailboxes live in one local account list and are switched from the header dropdown. Only the active mailbox is shown; messages are never aggregated across accounts.
 
-This fork keeps the upstream route prefix `/dsh-exchange-mail`, config directory `~/.dsh-exchange-mail` and CLI name `dsh-exchange-mail`, so it cannot be enabled at the same time as the upstream `dsh-exchange-mail` plugin. Legacy single-Exchange configuration files are migrated automatically on first read.
+This fork uses its own route prefix `/dsh-flash-mail`, config directory `~/.dsh-flash-mail`, CLI name `dsh-flash-mail` and internal keys, so it can be enabled alongside the upstream `dsh-exchange-mail` plugin (the sidebar then shows two Mail entries). The old upstream config directory `~/.dsh-exchange-mail` is not read automatically; to reuse accounts, copy its `config.json` to `~/.dsh-flash-mail/config.json`. Legacy single-Exchange configuration files are migrated automatically on first read.
 
 ## Features
 
@@ -39,7 +39,7 @@ This fork keeps the upstream route prefix `/dsh-exchange-mail`, config directory
 - **Bilingual**: the panel follows the Host language; the CLI follows `--lang` or `LANG`.
 - **Theme and mobile**: follows the Host light/dark theme; narrow screens switch between list and reader views.
 - **No page reload**: the mail page stays loaded while moving between DSH panels; returning restores the account, folder, search, selected message, scroll position and an open composer.
-- **Fast list and reader**: message list pages and parsed message bodies are cached in memory, and both are also written to an encrypted disk cache under `~/.dsh-exchange-mail/cache`, so a DSH restart keeps the hot cache. The IMAP connection is reused instead of reconnecting for every status, list or read request. The refresh button bypasses the list cache.
+- **Fast list and reader**: message list pages and parsed message bodies are cached in memory, and both are also written to an encrypted disk cache under `~/.dsh-flash-mail/cache`, so a DSH restart keeps the hot cache. The IMAP connection is reused instead of reconnecting for every status, list or read request. The refresh button bypasses the list cache.
 - **Star shortcut**: a star in the header opens a short dialog and links to the GitHub project page.
 
 ## Requirements
@@ -61,7 +61,7 @@ Runtime dependencies are `imapflow`, `nodemailer` and `mailparser`; npm installs
 
 ```bash
 dsh plugin --profile web add dsh-flash-mail
-dsh --profile web --dump-config   # an dsh-flash-mail row means it is installed
+dsh --profile web --dump-config   # a dsh-flash-mail row means it is installed
 dsh --profile web                 # restart, then open "Mail" in the sidebar
 ```
 
@@ -74,7 +74,7 @@ dsh plugin --profile web add "github:hiwujie/dsh-flash-mail#<commit>"
 ### From a local checkout
 
 ```bash
-dsh plugin --profile web add ./dsh-exchange-mail
+dsh plugin --profile web add ./dsh-flash-mail
 ```
 
 ### Uninstall
@@ -120,7 +120,7 @@ The header mailbox dropdown switches accounts and offers **Add mailbox**.
 <img src="docs/images/accounts-zh.png" alt="Mailbox switcher with an IMAP and an Exchange account" width="720">
 </div> The gear edits the current account; **Add another mailbox** adds one; **Delete this mailbox** removes only the current account. Leaving the password empty while editing keeps the stored one.
 
-The account list lives at `~/.dsh-exchange-mail/config.json` with `0600` permissions on POSIX. Set `EXCHANGE_MAIL_HOME` to move that directory. The API never returns passwords; only `hasPassword` and masked values leave the store.
+The account list lives at `~/.dsh-flash-mail/config.json` with `0600` permissions on POSIX. Set `FLASH_MAIL_HOME` to move that directory. The API never returns passwords; only `hasPassword` and masked values leave the store.
 
 ## Usage
 
@@ -152,10 +152,10 @@ node scripts/mail.mjs delete --account you@example.com --id <message-id> [--hard
 ```
 
 - `--account` accepts an account id or email; when omitted, the active account is used.
-- Passwords are read from `--password-stdin` or `EXCHANGE_MAIL_PASSWORD`; plain `--password` is rejected.
+- Passwords are read from `--password-stdin` or `FLASH_MAIL_PASSWORD`; plain `--password` is rejected.
 - `setup` verifies the account by default; `--no-test` skips the probe. `--id <id>` edits an existing account and keeps its password when the new password is empty.
 - Every command supports `--json`; `--lang zh|en` selects the CLI language.
-- The Host registers `DSH_EXCHANGE_MAIL_CLI` and `DSH_EXCHANGE_MAIL_CONFIG` and injects a short usage note into the agent context.
+- The Host registers `DSH_FLASH_MAIL_CLI` and `DSH_FLASH_MAIL_CONFIG` and injects a short usage note into the agent context.
 
 ### Environment variables
 
@@ -163,50 +163,50 @@ Environment variables win over the stored file for the Exchange account:
 
 | Variable | Meaning |
 | --- | --- |
-| `EXCHANGE_MAIL_ENDPOINT` | EWS URL (must be `https://`) |
-| `EXCHANGE_MAIL_USERNAME` | Exchange login name (`user` or `DOMAIN\user`) |
-| `EXCHANGE_MAIL_PASSWORD` | Exchange password; also read by CLI `setup` |
-| `EXCHANGE_MAIL_DOMAIN` | NTLM domain |
-| `EXCHANGE_MAIL_EMAIL` | Display address |
-| `EXCHANGE_MAIL_DISPLAY_NAME` | Display name |
-| `EXCHANGE_MAIL_INSECURE_TLS` | `true` skips certificate verification |
-| `EXCHANGE_MAIL_HOME` | Config directory instead of `~/.dsh-exchange-mail` |
-| `DSH_EXCHANGE_MAIL_CLI` | Absolute CLI path, registered by the Host |
-| `DSH_EXCHANGE_MAIL_CONFIG` | Account file path, registered by the Host |
+| `FLASH_MAIL_ENDPOINT` | EWS URL (must be `https://`) |
+| `FLASH_MAIL_USERNAME` | Exchange login name (`user` or `DOMAIN\user`) |
+| `FLASH_MAIL_PASSWORD` | Exchange password; also read by CLI `setup` |
+| `FLASH_MAIL_DOMAIN` | NTLM domain |
+| `FLASH_MAIL_EMAIL` | Display address |
+| `FLASH_MAIL_DISPLAY_NAME` | Display name |
+| `FLASH_MAIL_INSECURE_TLS` | `true` skips certificate verification |
+| `FLASH_MAIL_HOME` | Config directory instead of `~/.dsh-flash-mail` |
+| `DSH_FLASH_MAIL_CLI` | Absolute CLI path, registered by the Host |
+| `DSH_FLASH_MAIL_CONFIG` | Account file path, registered by the Host |
 
 ## HTTP API
 
-All routes live under `/dsh-exchange-mail` on the Host port. The Host WebServer applies `auth: 'required'` to every `/api/` route and `auth: 'anonymous'` to the panel and static assets.
+All routes live under `/dsh-flash-mail` on the Host port. The Host WebServer applies `auth: 'required'` to every `/api/` route and `auth: 'anonymous'` to the panel and static assets.
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /dsh-exchange-mail` | Redirect to the panel |
-| `GET /dsh-exchange-mail/panel/` | Mailbox panel (`?theme=dark&lang=en`) |
-| `GET /dsh-exchange-mail/api/setup` | Active account, account list and provider presets |
-| `POST /dsh-exchange-mail/api/setup/test` | Verify a candidate account (EWS or IMAP+SMTP) without saving |
-| `POST /dsh-exchange-mail/api/setup/save` | Add or update an account |
-| `POST /dsh-exchange-mail/api/setup/reset` | Remove an account (default: active) |
-| `POST /dsh-exchange-mail/api/accounts/select` | Switch the active account |
-| `GET /dsh-exchange-mail/api/status` | Active account connection state and inbox counters |
-| `GET /dsh-exchange-mail/api/unread?refresh=1` | Sidebar unread count for the active account; cached 45 seconds |
-| `GET /dsh-exchange-mail/api/messages?folder=&offset=&limit=&q=&filter=` | List messages |
-| `GET /dsh-exchange-mail/api/message?id=` | Read one message |
-| `POST /dsh-exchange-mail/api/read` | `{ id, read }` |
-| `POST /dsh-exchange-mail/api/delete` | `{ id, hard }` |
-| `POST /dsh-exchange-mail/api/send` | `{ to, cc, subject, text, html }` |
-| `GET /dsh-exchange-mail/api/attachment?item=&attachment=` | Download one attachment |
+| `GET /dsh-flash-mail` | Redirect to the panel |
+| `GET /dsh-flash-mail/panel/` | Mailbox panel (`?theme=dark&lang=en`) |
+| `GET /dsh-flash-mail/api/setup` | Active account, account list and provider presets |
+| `POST /dsh-flash-mail/api/setup/test` | Verify a candidate account (EWS or IMAP+SMTP) without saving |
+| `POST /dsh-flash-mail/api/setup/save` | Add or update an account |
+| `POST /dsh-flash-mail/api/setup/reset` | Remove an account (default: active) |
+| `POST /dsh-flash-mail/api/accounts/select` | Switch the active account |
+| `GET /dsh-flash-mail/api/status` | Active account connection state and inbox counters |
+| `GET /dsh-flash-mail/api/unread?refresh=1` | Sidebar unread count for the active account; cached 45 seconds |
+| `GET /dsh-flash-mail/api/messages?folder=&offset=&limit=&q=&filter=` | List messages |
+| `GET /dsh-flash-mail/api/message?id=` | Read one message |
+| `POST /dsh-flash-mail/api/read` | `{ id, read }` |
+| `POST /dsh-flash-mail/api/delete` | `{ id, hard }` |
+| `POST /dsh-flash-mail/api/send` | `{ to, cc, subject, text, html }` |
+| `GET /dsh-flash-mail/api/attachment?item=&attachment=` | Download one attachment |
 
 Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`. The panel and CLI translate by code.
 
 ## Security
 
-- Every `/dsh-exchange-mail/api/*` request is registered with the Host WebServer's `required` auth policy; no CORS headers, same-origin use only.
+- Every `/dsh-flash-mail/api/*` request is registered with the Host WebServer's `required` auth policy; no CORS headers, same-origin use only.
 - Exchange endpoints are HTTPS-only. IMAP/SMTP require TLS by default; non-993/465 ports require STARTTLS. `insecureTls` is an explicit certificate-only switch.
-- Credentials stay local in a `0600` file, or in `EXCHANGE_MAIL_*` environment variables for headless use. The API never returns passwords.
+- Credentials stay local in a `0600` file, or in `FLASH_MAIL_*` environment variables for headless use. The API never returns passwords.
 - Message HTML is sanitized before rendering: scripts, styles, SVG/MathML, forms, media, event attributes, presentational colors, `class`, `id`, `srcset` and `javascript:` links are removed; links open with `noopener noreferrer`.
 - Remote images in a message body load automatically and can act as tracking pixels.
 - Attachments and inline images are cached in process memory for ten minutes (32 MB cap), keyed by account.
-- Disk cache records are gzip-compressed and AES-256-GCM encrypted; `cache.key` and cache files are `0600`, directories `0700`. The random key sits beside the cache, so this protects casual disk inspection, not a user who can read your home directory. Delete `~/.dsh-exchange-mail/cache` to clear it; setup changes clear it automatically.
+- Disk cache records are gzip-compressed and AES-256-GCM encrypted; `cache.key` and cache files are `0600`, directories `0700`. The random key sits beside the cache, so this protects casual disk inspection, not a user who can read your home directory. Delete `~/.dsh-flash-mail/cache` to clear it; setup changes clear it automatically.
 - Message ids are bound to their account (EWS wrapper and IMAP UIDVALIDITY) so an id from one mailbox cannot be replayed against another.
 - No telemetry.
 
@@ -216,7 +216,7 @@ Errors use `{ "ok": false, "error": { "code": "...", "message": "..." } }`. The 
 lib/
   index.js       Host entry: routes and auth policy, agent note, shell env
   api.js         HTTP layer: panel assets, account/setup/mail routes, unread cache
-  config.js      Multi-account store, legacy migration, EXCHANGE_MAIL_* overrides
+  config.js      Multi-account store, legacy migration, FLASH_MAIL_* overrides
   cache.js       Encrypted, bounded on-disk cache for lists and message bodies
   providers.js   Provider presets (Exchange EWS + IMAP/SMTP providers)
   mail.js        Unified dispatch: EWS or IMAP/SMTP by account kind

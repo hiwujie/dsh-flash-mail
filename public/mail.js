@@ -4,7 +4,7 @@
 
 /**
  * Mailbox panel runtime. Every request goes to this plugin's own Host route
- * (`/dsh-exchange-mail/api/*`); nothing is sent to a third party.
+ * (`/dsh-flash-mail/api/*`); nothing is sent to a third party.
  *
  * The panel is deliberately framework-free: it is a same-origin page mounted in
  * an iframe by `lib/client.js`, and all visible text comes from `i18n.js`.
@@ -17,7 +17,7 @@
   const t = (key, vars) => i18n.t(key, vars);
   const locale = () => (i18n.getLang() === 'zh' ? 'zh-CN' : 'en-US');
 
-  const PREFIX = '/dsh-exchange-mail';
+  const PREFIX = '/dsh-flash-mail';
   const API = new URL(`${PREFIX}/api/`, location.origin);
   const GITHUB_URL = 'https://github.com/hiwujie/dsh-flash-mail';
   const params = new URLSearchParams(location.search);
@@ -297,7 +297,7 @@
     try {
       if (window.parent !== window) {
         window.parent.postMessage(
-          { source: 'dsh-exchange-mail-panel', type: 'unread', count: Math.max(0, Number(state.unread || 0)) },
+          { source: 'dsh-flash-mail-panel', type: 'unread', count: Math.max(0, Number(state.unread || 0)) },
           location.origin,
         );
       }
@@ -1900,7 +1900,7 @@
   window.addEventListener('message', (event) => {
     if (event.origin !== location.origin) return;
     const data = event.data;
-    if (!data || data.source !== 'dsh-exchange-mail-host') return;
+    if (!data || data.source !== 'dsh-flash-mail-host') return;
     if (data.type === 'activate' || data.type === 'new-mail') {
       scheduleRefreshCheck();
       return;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
 
-// dsh-exchange-mail CLI: read and send Exchange/EWS and IMAP/SMTP mail from a terminal.
+// dsh-flash-mail CLI: read and send Exchange/EWS and IMAP/SMTP mail from a terminal.
 import { readFile, writeFile } from 'node:fs/promises';
 import * as config from '../lib/config.js';
 import * as mail from '../lib/mail.js';
@@ -203,7 +203,7 @@ async function main() {
 
   if (command === 'setup') {
     if (options.password) {
-      throw new MailError('INVALID_CONFIG', 'Do not pass --password; use --password-stdin or EXCHANGE_MAIL_PASSWORD');
+      throw new MailError('INVALID_CONFIG', 'Do not pass --password; use --password-stdin or FLASH_MAIL_PASSWORD');
     }
     let existing = null;
     if (typeof options.id === 'string') existing = await config.loadAccount(options.id);
@@ -217,12 +217,12 @@ async function main() {
       return;
     }
     if (!options.email && !existing) throw new MailError('MAIL_INVALID', '缺少 --email 邮箱地址');
-    let password = String(process.env.EXCHANGE_MAIL_PASSWORD || '');
+    let password = String(process.env.FLASH_MAIL_PASSWORD || '');
     if (options['password-stdin']) password = (await readStdin()).trim();
     else if (!password && !process.stdin.isTTY) password = (await readStdin()).trim();
     if (!password && existing) password = existing.password;
     if (!password) {
-      throw new MailError('MISSING_PASSWORD', '缺少密码：用 --password-stdin 从 stdin 读，或设置 EXCHANGE_MAIL_PASSWORD 环境变量');
+      throw new MailError('MISSING_PASSWORD', '缺少密码：用 --password-stdin 从 stdin 读，或设置 FLASH_MAIL_PASSWORD 环境变量');
     }
     const provider = options.provider || (options.endpoint ? 'exchange' : existing?.provider) || undefined;
     const candidate = config.normalizeAccount(

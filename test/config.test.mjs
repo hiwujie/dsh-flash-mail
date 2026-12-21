@@ -9,11 +9,11 @@ import { join } from 'node:path';
 import { deleteAccount, loadAccount, loadConfig, normalizeAccount, publicAccount, publicConfig, saveAccount, selectAccount, validateAccount } from '../lib/config.js';
 import { MailError } from '../lib/errors.js';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-config-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-config-'));
+process.env.FLASH_MAIL_HOME = home;
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -106,9 +106,9 @@ test('deleting the active account falls back to the first remaining account', as
 
 
 test('legacy single-Exchange config migrates to an account list', async () => {
-  const legacyHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-legacy-'));
-  const previous = process.env.EXCHANGE_MAIL_HOME;
-  process.env.EXCHANGE_MAIL_HOME = legacyHome;
+  const legacyHome = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-legacy-'));
+  const previous = process.env.FLASH_MAIL_HOME;
+  process.env.FLASH_MAIL_HOME = legacyHome;
   try {
     const { writeFile } = await import('node:fs/promises');
     await writeFile(
@@ -135,15 +135,15 @@ test('legacy single-Exchange config migrates to an account list', async () => {
     assert.equal(raw.accounts.length, 1);
     assert.equal(raw.accounts[0].provider, 'exchange');
   } finally {
-    process.env.EXCHANGE_MAIL_HOME = previous;
+    process.env.FLASH_MAIL_HOME = previous;
     await rm(legacyHome, { recursive: true, force: true });
   }
 });
 
 test('Exchange and IMAP accounts can coexist and switch independently', async () => {
-  const mixedHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-mixed-'));
-  const previous = process.env.EXCHANGE_MAIL_HOME;
-  process.env.EXCHANGE_MAIL_HOME = mixedHome;
+  const mixedHome = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-mixed-'));
+  const previous = process.env.FLASH_MAIL_HOME;
+  process.env.FLASH_MAIL_HOME = mixedHome;
   try {
     const exchange = await saveAccount({
       email: 'carol@example.com',
@@ -161,16 +161,16 @@ test('Exchange and IMAP accounts can coexist and switch independently', async ()
     assert.equal(switched.active.provider, 'exchange');
     assert.equal(switched.active.endpoint, 'https://mail.example.com/EWS/Exchange.asmx');
   } finally {
-    process.env.EXCHANGE_MAIL_HOME = previous;
+    process.env.FLASH_MAIL_HOME = previous;
     await rm(mixedHome, { recursive: true, force: true });
   }
 });
 
-test('EXCHANGE_MAIL_* environment variables override the active Exchange account', async () => {
-  const envHome = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-env-'));
-  const previous = process.env.EXCHANGE_MAIL_HOME;
-  const previousPassword = process.env.EXCHANGE_MAIL_PASSWORD;
-  process.env.EXCHANGE_MAIL_HOME = envHome;
+test('FLASH_MAIL_* environment variables override the active Exchange account', async () => {
+  const envHome = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-env-'));
+  const previous = process.env.FLASH_MAIL_HOME;
+  const previousPassword = process.env.FLASH_MAIL_PASSWORD;
+  process.env.FLASH_MAIL_HOME = envHome;
   try {
     await saveAccount({
       email: 'alice@example.com',
@@ -180,16 +180,16 @@ test('EXCHANGE_MAIL_* environment variables override the active Exchange account
       username: 'alice',
       domain: 'EXAMPLE',
     });
-    process.env.EXCHANGE_MAIL_PASSWORD = 'env-password';
+    process.env.FLASH_MAIL_PASSWORD = 'env-password';
     const account = await loadAccount();
     assert.equal(account.provider, 'exchange');
     assert.equal(account.password, 'env-password');
     assert.equal(account.source, 'environment');
   } finally {
-    if (previous === undefined) delete process.env.EXCHANGE_MAIL_HOME;
-    else process.env.EXCHANGE_MAIL_HOME = previous;
-    if (previousPassword === undefined) delete process.env.EXCHANGE_MAIL_PASSWORD;
-    else process.env.EXCHANGE_MAIL_PASSWORD = previousPassword;
+    if (previous === undefined) delete process.env.FLASH_MAIL_HOME;
+    else process.env.FLASH_MAIL_HOME = previous;
+    if (previousPassword === undefined) delete process.env.FLASH_MAIL_PASSWORD;
+    else process.env.FLASH_MAIL_PASSWORD = previousPassword;
     await rm(envHome, { recursive: true, force: true });
   }
 });

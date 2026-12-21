@@ -10,7 +10,7 @@ DSH 侧栏里的 **Exchange（EWS）+ IMAP/SMTP 通用邮箱**。可以保存多
 - **IMAP/SMTP** — 邮箱、密码或授权码、IMAP/SMTP 主机与端口、可选的跳过证书校验。
 - **Exchange** — EWS 地址（如 `https://mail.company.com/EWS/Exchange.asmx`）、NTLM 域名、用户名与密码。
 - 「测试连接」只验证 EWS 或 IMAP+SMTP，不保存。
-- 「保存并进入」写入 `~/.dsh-exchange-mail/config.json`（POSIX 下 0600）并进入邮箱。
+- 「保存并进入」写入 `~/.dsh-flash-mail/config.json`（POSIX 下 0600）并进入邮箱。
 - 齿轮编辑当前账号；「添加其他邮箱」新增；「删除当前邮箱」只删除当前账号。编辑时密码留空表示沿用旧密码。顶栏下拉切换账号。
 
 旧版单 Exchange 配置会在首次读取时自动迁移为账号列表。
@@ -38,20 +38,20 @@ DSH 侧栏里的 **Exchange（EWS）+ IMAP/SMTP 通用邮箱**。可以保存多
 - `list`、`read`、`send`、`download`、`mark`、`delete`
 - `--account <id|email>`、`--json`、`--lang zh|en`
 
-宿主会注册 `DSH_EXCHANGE_MAIL_CLI` / `DSH_EXCHANGE_MAIL_CONFIG`，并注入简短用法提示。
+宿主会注册 `DSH_FLASH_MAIL_CLI` / `DSH_FLASH_MAIL_CONFIG`，并注入简短用法提示。
 
 ## 配置
 
-配置文件为 `~/.dsh-exchange-mail/config.json`，可用 `EXCHANGE_MAIL_HOME` 改目录。账号列表与当前账号只保存在本机；接口只返回脱敏地址与 `hasPassword`。
+配置文件为 `~/.dsh-flash-mail/config.json`，可用 `FLASH_MAIL_HOME` 改目录。账号列表与当前账号只保存在本机；接口只返回脱敏地址与 `hasPassword`。
 
-无界面 Exchange 场景可用 `EXCHANGE_MAIL_ENDPOINT`、`EXCHANGE_MAIL_USERNAME`、`EXCHANGE_MAIL_PASSWORD`、`EXCHANGE_MAIL_DOMAIN`、`EXCHANGE_MAIL_EMAIL`、`EXCHANGE_MAIL_DISPLAY_NAME`、`EXCHANGE_MAIL_INSECURE_TLS` 覆盖当前 Exchange 账号。CLI `setup` 也读取 `EXCHANGE_MAIL_PASSWORD`。
+无界面 Exchange 场景可用 `FLASH_MAIL_ENDPOINT`、`FLASH_MAIL_USERNAME`、`FLASH_MAIL_PASSWORD`、`FLASH_MAIL_DOMAIN`、`FLASH_MAIL_EMAIL`、`FLASH_MAIL_DISPLAY_NAME`、`FLASH_MAIL_INSECURE_TLS` 覆盖当前 Exchange 账号。CLI `setup` 也读取 `FLASH_MAIL_PASSWORD`。
 
 ## 安全与限制
 
-- `/dsh-exchange-mail/api/*` 需要宿主登录态。Exchange 只允许 HTTPS；IMAP/SMTP 要求 TLS/STARTTLS。`insecureTls` 只关闭证书校验。
+- `/dsh-flash-mail/api/*` 需要宿主登录态。Exchange 只允许 HTTPS；IMAP/SMTP 要求 TLS/STARTTLS。`insecureTls` 只关闭证书校验。
 - 正文先净化再渲染：脚本、样式、SVG/MathML、表单、事件属性与 `javascript:` 链接都会被移除。
 - 正文外链图片可能构成跟踪像素。
-- 附件在内存里缓存十分钟，总量 32 MB，按账号隔离。列表与正文还会写入 `~/.dsh-exchange-mail/cache`，使用 AES-256-GCM + gzip 加密；文件与本地密钥权限为 0600，目录为 0700。删除该目录即可清空缓存。
+- 附件在内存里缓存十分钟，总量 32 MB，按账号隔离。列表与正文还会写入 `~/.dsh-flash-mail/cache`，使用 AES-256-GCM + gzip 加密；文件与本地密钥权限为 0600，目录为 0700。删除该目录即可清空缓存。
 - 不支持 OAuth2 / Modern Auth、日历、共享邮箱和跨账号聚合。
 - 草稿只读；发信不支持附件；搜索只覆盖主题与发件人。
 - IMAP 带附件筛选需要读取 BODYSTRUCTURE，超大邮箱可能较慢。

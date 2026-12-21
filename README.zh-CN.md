@@ -16,11 +16,11 @@
 
 ---
 
-> **二次开发衍生版本**：本项目基于 [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail)（AGPL-3.0-only）修改而来，修改日期 2026-12-21。原始版权归 Martin 所有。衍生版本源码仓库：[hiwujie/dsh-flash-mail](https://github.com/hiwujie/dsh-flash-mail)，同样以 AGPL-3.0-only 发布。当前修改：npm 包名与插件 id 改为 `dsh-flash-mail`，发布元数据指向本仓库，校验脚本兼容非 scoped 与 scoped 包名并保留上游署名。开发与发布说明见 [FORK_NOTES.md](https://github.com/hiwujie/dsh-flash-mail/blob/main/FORK_NOTES.md)。
+> **二次开发衍生版本**：本项目基于 [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail)（AGPL-3.0-only）修改而来，修改日期 2026-12-21。原始版权归 Martin 所有。衍生版本源码仓库：[hiwujie/dsh-flash-mail](https://github.com/hiwujie/dsh-flash-mail)，同样以 AGPL-3.0-only 发布。当前修改：npm 包名与插件 id 改为 `dsh-flash-mail`，路由前缀、配置目录、CLI 名、环境变量与内部标识一并改为 `dsh-flash-mail` / `FLASH_MAIL_*` 系列，发布元数据指向本仓库，校验脚本兼容非 scoped 与 scoped 包名并保留上游署名。开发与发布说明见 [FORK_NOTES.md](https://github.com/hiwujie/dsh-flash-mail/blob/main/FORK_NOTES.md)。
 
 `dsh-flash-mail` 在 DSH 侧栏加一个「邮件」入口。一个账号可以是走 EWS + NTLM 的公司 Exchange，另一个账号可以是 Gmail、QQ/Foxmail、163、126、Yeah、Outlook、iCloud、Yahoo 或任意自定义 IMAP/SMTP 邮箱。多个邮箱保存在同一份本地账号列表里，通过顶栏下拉切换；界面只显示当前邮箱，不做跨账号聚合。
 
-本包沿用上游的路由前缀 `/dsh-exchange-mail`、配置目录 `~/.dsh-exchange-mail` 与 CLI 名 `dsh-exchange-mail`，因此不能与上游 `dsh-exchange-mail` 插件同时启用。旧版单 Exchange 配置文件会在首次读取时自动迁移为多账号结构。
+本 fork 使用独立的路由前缀 `/dsh-flash-mail`、配置目录 `~/.dsh-flash-mail`、CLI 名 `dsh-flash-mail` 与内部标识，因此可以与上游 `dsh-exchange-mail` 插件同时启用（侧栏会出现两个「邮件」入口）。上游旧配置目录 `~/.dsh-exchange-mail` 不会被自动读取；如需复用账号，请手动把其中的 `config.json` 复制到 `~/.dsh-flash-mail/config.json`。旧版单 Exchange 配置文件会在首次读取时自动迁移为多账号结构。
 
 ## 功能
 
@@ -39,7 +39,7 @@
 - **中英双语**：面板跟随宿主语言；CLI 跟随 `--lang` 或 `LANG`。
 - **主题与移动端**：跟随宿主明暗主题；窄屏下列表与阅读区切换显示。
 - **不重复加载页面**：在 DSH 各面板之间切换时邮箱页面保持加载；切回来仍保留账号、文件夹、搜索、选中邮件、滚动位置和未写完的邮件。
-- **列表和正文打开更快**：列表与正文解析结果同时缓存在内存和 `~/.dsh-exchange-mail/cache` 的加密磁盘缓存中，DSH 重启后热缓存仍在。IMAP 连接按账号复用，不再每次查询状态、列表或读信都重新建连、认证。刷新按钮会跳过列表缓存。
+- **列表和正文打开更快**：列表与正文解析结果同时缓存在内存和 `~/.dsh-flash-mail/cache` 的加密磁盘缓存中，DSH 重启后热缓存仍在。IMAP 连接按账号复用，不再每次查询状态、列表或读信都重新建连、认证。刷新按钮会跳过列表缓存。
 - **Star 快捷入口**：顶栏五角星打开一句简短说明，确认后跳转 GitHub 项目主页。
 
 ## 环境要求
@@ -74,7 +74,7 @@ dsh plugin --profile web add "github:hiwujie/dsh-flash-mail#<commit>"
 ### 从本地目录安装
 
 ```bash
-dsh plugin --profile web add ./dsh-exchange-mail
+dsh plugin --profile web add ./dsh-flash-mail
 ```
 
 ### 卸载
@@ -120,7 +120,7 @@ dsh plugin --profile web remove dsh-flash-mail
 <img src="docs/images/accounts-zh.png" alt="账号下拉：IMAP 与 Exchange 账号" width="720">
 </div>齿轮编辑当前账号；「添加其他邮箱」新增一个账号；「删除当前邮箱」只删除当前账号。编辑时密码留空表示沿用已保存的密码。
 
-账号列表保存在 `~/.dsh-exchange-mail/config.json`（POSIX 下权限 `0600`），可用 `EXCHANGE_MAIL_HOME` 改目录。接口从不返回密码，只返回 `hasPassword` 与脱敏值。
+账号列表保存在 `~/.dsh-flash-mail/config.json`（POSIX 下权限 `0600`），可用 `FLASH_MAIL_HOME` 改目录。接口从不返回密码，只返回 `hasPassword` 与脱敏值。
 
 ## 使用
 
@@ -152,10 +152,10 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 ```
 
 - `--account` 接受账号 ID 或邮箱；不传时使用当前账号。
-- 密码只从 `--password-stdin` 或 `EXCHANGE_MAIL_PASSWORD` 读取，拒绝明文 `--password`。
+- 密码只从 `--password-stdin` 或 `FLASH_MAIL_PASSWORD` 读取，拒绝明文 `--password`。
 - `setup` 默认先验证再保存，`--no-test` 可跳过探测；`--id <id>` 可修改已有账号，新密码留空沿用旧密码。
 - 所有命令支持 `--json`；`--lang zh|en` 选择 CLI 语言。
-- 宿主会注册 `DSH_EXCHANGE_MAIL_CLI` 与 `DSH_EXCHANGE_MAIL_CONFIG`，并把简短用法注入 Agent 上下文。
+- 宿主会注册 `DSH_FLASH_MAIL_CLI` 与 `DSH_FLASH_MAIL_CONFIG`，并把简短用法注入 Agent 上下文。
 
 ### 环境变量
 
@@ -163,50 +163,50 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 
 | 变量 | 含义 |
 | --- | --- |
-| `EXCHANGE_MAIL_ENDPOINT` | EWS 地址（必须是 `https://`） |
-| `EXCHANGE_MAIL_USERNAME` | Exchange 登录名（`user` 或 `DOMAIN\user`） |
-| `EXCHANGE_MAIL_PASSWORD` | Exchange 密码；CLI `setup` 也会读取 |
-| `EXCHANGE_MAIL_DOMAIN` | NTLM 域 |
-| `EXCHANGE_MAIL_EMAIL` | 展示用邮箱 |
-| `EXCHANGE_MAIL_DISPLAY_NAME` | 展示名 |
-| `EXCHANGE_MAIL_INSECURE_TLS` | `true` 跳过证书校验 |
-| `EXCHANGE_MAIL_HOME` | 配置目录，默认 `~/.dsh-exchange-mail` |
-| `DSH_EXCHANGE_MAIL_CLI` | CLI 绝对路径，宿主注册 |
-| `DSH_EXCHANGE_MAIL_CONFIG` | 账号配置文件路径，宿主注册 |
+| `FLASH_MAIL_ENDPOINT` | EWS 地址（必须是 `https://`） |
+| `FLASH_MAIL_USERNAME` | Exchange 登录名（`user` 或 `DOMAIN\user`） |
+| `FLASH_MAIL_PASSWORD` | Exchange 密码；CLI `setup` 也会读取 |
+| `FLASH_MAIL_DOMAIN` | NTLM 域 |
+| `FLASH_MAIL_EMAIL` | 展示用邮箱 |
+| `FLASH_MAIL_DISPLAY_NAME` | 展示名 |
+| `FLASH_MAIL_INSECURE_TLS` | `true` 跳过证书校验 |
+| `FLASH_MAIL_HOME` | 配置目录，默认 `~/.dsh-flash-mail` |
+| `DSH_FLASH_MAIL_CLI` | CLI 绝对路径，宿主注册 |
+| `DSH_FLASH_MAIL_CONFIG` | 账号配置文件路径，宿主注册 |
 
 ## HTTP 接口
 
-所有路由挂在宿主端口的 `/dsh-exchange-mail` 下。宿主 WebServer 对 `/api/` 路径使用 `auth: 'required'` 策略，对面板与静态资源使用 `auth: 'anonymous'` 策略。
+所有路由挂在宿主端口的 `/dsh-flash-mail` 下。宿主 WebServer 对 `/api/` 路径使用 `auth: 'required'` 策略，对面板与静态资源使用 `auth: 'anonymous'` 策略。
 
 | 方法与路径 | 说明 |
 | --- | --- |
-| `GET /dsh-exchange-mail` | 跳转到面板 |
-| `GET /dsh-exchange-mail/panel/` | 邮箱面板（`?theme=dark&lang=en`） |
-| `GET /dsh-exchange-mail/api/setup` | 当前账号、账号列表与服务商预设 |
-| `POST /dsh-exchange-mail/api/setup/test` | 验证候选账号（EWS 或 IMAP+SMTP），不保存 |
-| `POST /dsh-exchange-mail/api/setup/save` | 新增或修改账号 |
-| `POST /dsh-exchange-mail/api/setup/reset` | 删除账号（默认当前账号） |
-| `POST /dsh-exchange-mail/api/accounts/select` | 切换当前账号 |
-| `GET /dsh-exchange-mail/api/status` | 当前账号连接状态与收件箱计数 |
-| `GET /dsh-exchange-mail/api/unread?refresh=1` | 当前账号的侧栏未读数；缓存 45 秒 |
-| `GET /dsh-exchange-mail/api/messages?folder=&offset=&limit=&q=&filter=` | 列出邮件 |
-| `GET /dsh-exchange-mail/api/message?id=` | 读一封邮件 |
-| `POST /dsh-exchange-mail/api/read` | `{ id, read }` |
-| `POST /dsh-exchange-mail/api/delete` | `{ id, hard }` |
-| `POST /dsh-exchange-mail/api/send` | `{ to, cc, subject, text, html }` |
-| `GET /dsh-exchange-mail/api/attachment?item=&attachment=` | 下载附件 |
+| `GET /dsh-flash-mail` | 跳转到面板 |
+| `GET /dsh-flash-mail/panel/` | 邮箱面板（`?theme=dark&lang=en`） |
+| `GET /dsh-flash-mail/api/setup` | 当前账号、账号列表与服务商预设 |
+| `POST /dsh-flash-mail/api/setup/test` | 验证候选账号（EWS 或 IMAP+SMTP），不保存 |
+| `POST /dsh-flash-mail/api/setup/save` | 新增或修改账号 |
+| `POST /dsh-flash-mail/api/setup/reset` | 删除账号（默认当前账号） |
+| `POST /dsh-flash-mail/api/accounts/select` | 切换当前账号 |
+| `GET /dsh-flash-mail/api/status` | 当前账号连接状态与收件箱计数 |
+| `GET /dsh-flash-mail/api/unread?refresh=1` | 当前账号的侧栏未读数；缓存 45 秒 |
+| `GET /dsh-flash-mail/api/messages?folder=&offset=&limit=&q=&filter=` | 列出邮件 |
+| `GET /dsh-flash-mail/api/message?id=` | 读一封邮件 |
+| `POST /dsh-flash-mail/api/read` | `{ id, read }` |
+| `POST /dsh-flash-mail/api/delete` | `{ id, hard }` |
+| `POST /dsh-flash-mail/api/send` | `{ to, cc, subject, text, html }` |
+| `GET /dsh-flash-mail/api/attachment?item=&attachment=` | 下载附件 |
 
 错误统一为 `{ "ok": false, "error": { "code": "...", "message": "..." } }`；面板与 CLI 按 code 翻译。
 
 ## 安全
 
-- `/dsh-exchange-mail/api/*` 每个路由都使用宿主 WebServer 的 `required` 登录策略；不发任何 CORS 头，只服务同源面板。
+- `/dsh-flash-mail/api/*` 每个路由都使用宿主 WebServer 的 `required` 登录策略；不发任何 CORS 头，只服务同源面板。
 - Exchange 只允许 HTTPS。IMAP/SMTP 默认要求 TLS；非 993/465 端口强制 STARTTLS。`insecureTls` 是显式的仅证书校验开关。
-- 凭据只留在本机 `0600` 文件，或 headless 场景的 `EXCHANGE_MAIL_*` 环境变量；接口从不返回密码。
+- 凭据只留在本机 `0600` 文件，或 headless 场景的 `FLASH_MAIL_*` 环境变量；接口从不返回密码。
 - 正文先净化再渲染：脚本、样式、SVG/MathML、表单、媒体、事件属性、表现型颜色、`class`、`id`、`srcset` 与 `javascript:` 链接都会被移除；链接以 `noopener noreferrer` 打开。
 - 正文外链图片会自动加载，可能构成跟踪像素。
 - 附件与内嵌图片在内存里缓存十分钟（总量 32 MB），按账号隔离。
-- 磁盘缓存使用 gzip 压缩 + AES-256-GCM 加密；`cache.key` 与缓存文件为 `0600`，目录为 `0700`。随机密钥与缓存放在同一目录，主要用于避免磁盘文件被直接读取，不能防御已经能读取你主目录的攻击者。删除 `~/.dsh-exchange-mail/cache` 即可清空；修改配置也会自动清空。
+- 磁盘缓存使用 gzip 压缩 + AES-256-GCM 加密；`cache.key` 与缓存文件为 `0600`，目录为 `0700`。随机密钥与缓存放在同一目录，主要用于避免磁盘文件被直接读取，不能防御已经能读取你主目录的攻击者。删除 `~/.dsh-flash-mail/cache` 即可清空；修改配置也会自动清空。
 - 邮件 ID 绑定账号（EWS 包装与 IMAP UIDVALIDITY），一个邮箱的 ID 不能在另一个邮箱重放。
 - 无遥测。
 
@@ -216,7 +216,7 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 lib/
   index.js       宿主入口：路由与登录策略、Agent 提示、shell 环境
   api.js         HTTP 层：面板资源、账号/设置/邮件接口、未读缓存
-  config.js      多账号存储、旧配置迁移、EXCHANGE_MAIL_* 覆盖
+  config.js      多账号存储、旧配置迁移、FLASH_MAIL_* 覆盖
   cache.js       加密、容量受限的列表与正文磁盘缓存
   providers.js   服务商预设（Exchange EWS + IMAP/SMTP 服务商）
   mail.js        统一分发：按账号类型走 EWS 或 IMAP/SMTP

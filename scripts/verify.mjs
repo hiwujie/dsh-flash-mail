@@ -101,7 +101,7 @@ for (const file of ['README.md', 'README.zh-CN.md']) {
   }
 }
 if (!client.includes('ctx.locale')) fail('client.js must follow the Host locale service');
-if (!client.includes('/dsh-exchange-mail/panel/')) fail('client.js must mount the panel under /dsh-exchange-mail/panel/');
+if (!client.includes('/dsh-flash-mail/panel/')) fail('client.js must mount the panel under /dsh-flash-mail/panel/');
 
 const icon = read('icon.svg');
 if (!icon.startsWith('<svg') || !icon.includes('viewBox')) fail('icon.svg is not a valid SVG');

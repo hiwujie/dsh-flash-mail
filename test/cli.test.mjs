@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = join(root, 'scripts/mail.mjs');
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-cli-'));
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-cli-'));
 
 after(async () => {
   await rm(home, { recursive: true, force: true });
@@ -24,8 +24,8 @@ function run(args, input) {
     input,
     env: {
       ...process.env,
-      EXCHANGE_MAIL_HOME: home,
-      EXCHANGE_MAIL_PASSWORD: '',
+      FLASH_MAIL_HOME: home,
+      FLASH_MAIL_PASSWORD: '',
       DSH_LANGUAGE: 'en',
       LANG: 'en_US.UTF-8',
     },

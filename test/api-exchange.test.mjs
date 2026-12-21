@@ -9,8 +9,8 @@ import { join } from 'node:path';
 import { createApiHandler } from '../lib/api.js';
 import { fakeRequest, fakeResponse, json } from './helpers.mjs';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-api-ews-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-api-ews-'));
+process.env.FLASH_MAIL_HOME = home;
 
 const calls = [];
 const fakeMail = {
@@ -43,11 +43,11 @@ const fakeMail = {
 };
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
-const handler = createApiHandler({ prefix: '/dsh-exchange-mail', mail: fakeMail });
+const handler = createApiHandler({ prefix: '/dsh-flash-mail', mail: fakeMail });
 
 async function call(method, url, body) {
   const response = fakeResponse();
@@ -64,7 +64,7 @@ test('Exchange accounts can be tested and saved with their EWS fields', async ()
     username: 'carol',
     domain: 'EXAMPLE',
   };
-  const tested = await call('POST', '/dsh-exchange-mail/api/setup/test', candidate);
+  const tested = await call('POST', '/dsh-flash-mail/api/setup/test', candidate);
   assert.equal(tested.statusCode, 200);
   assert.equal(json(tested.body).folder.displayName, 'Inbox');
   assert.deepEqual(calls.findLast((entry) => entry[0] === 'verify'), [
@@ -73,7 +73,7 @@ test('Exchange accounts can be tested and saved with their EWS fields', async ()
     'https://mail.example.com/EWS/Exchange.asmx',
   ]);
 
-  const saved = await call('POST', '/dsh-exchange-mail/api/setup/save', candidate);
+  const saved = await call('POST', '/dsh-flash-mail/api/setup/save', candidate);
   assert.equal(saved.statusCode, 200);
   const payload = json(saved.body);
   assert.equal(payload.account.provider, 'exchange');
@@ -86,7 +86,7 @@ test('Exchange accounts can be tested and saved with their EWS fields', async ()
 });
 
 test('plain HTTP Exchange endpoints are rejected before connecting', async () => {
-  const response = await call('POST', '/dsh-exchange-mail/api/setup/test', {
+  const response = await call('POST', '/dsh-flash-mail/api/setup/test', {
     email: 'carol@example.com',
     provider: 'exchange',
     password: 'x',
@@ -99,7 +99,7 @@ test('plain HTTP Exchange endpoints are rejected before connecting', async () =>
 });
 
 test('the Exchange account appears in the setup payload as active', async () => {
-  const setup = json((await call('GET', '/dsh-exchange-mail/api/setup')).body);
+  const setup = json((await call('GET', '/dsh-flash-mail/api/setup')).body);
   assert.equal(setup.account.provider, 'exchange');
   assert.equal(setup.account.active, true);
   assert.ok(setup.providers.some((provider) => provider.id === 'exchange' && provider.kind === 'ews'));

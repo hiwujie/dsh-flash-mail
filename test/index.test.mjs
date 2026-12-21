@@ -10,11 +10,11 @@ import { join } from 'node:path';
 import { apply, inject, name, PREFIX } from '../lib/index.js';
 import { fakeResponse, fakeRequest, json } from './helpers.mjs';
 
-const home = await mkdtemp(join(tmpdir(), 'dsh-exchange-mail-index-'));
-process.env.EXCHANGE_MAIL_HOME = home;
+const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-index-'));
+process.env.FLASH_MAIL_HOME = home;
 
 after(async () => {
-  delete process.env.EXCHANGE_MAIL_HOME;
+  delete process.env.FLASH_MAIL_HOME;
   await rm(home, { recursive: true, force: true });
 });
 
@@ -74,7 +74,7 @@ async function invoke(route, method, url) {
 
 test('the plugin row, client and module id use the same package name', () => {
   assert.equal(name, 'dsh-flash-mail');
-  assert.equal(PREFIX, '/dsh-exchange-mail');
+  assert.equal(PREFIX, '/dsh-flash-mail');
   assert.equal(inject.includes('webServer'), true);
   assert.equal(inject.includes('connection'), false);
 });
@@ -82,25 +82,25 @@ test('the plugin row, client and module id use the same package name', () => {
 test('the panel is anonymous while every API route uses Host admission', async () => {
   const { route } = setupPlugin();
   assert.equal(route.kind, 'prefix');
-  assert.equal(route.path, '/dsh-exchange-mail');
-  assert.equal(route.auth({ url: new URL('http://localhost/dsh-exchange-mail/panel/') }), 'anonymous');
-  assert.equal(route.auth({ url: new URL('http://localhost/dsh-exchange-mail/api/setup') }), 'required');
+  assert.equal(route.path, '/dsh-flash-mail');
+  assert.equal(route.auth({ url: new URL('http://localhost/dsh-flash-mail/panel/') }), 'anonymous');
+  assert.equal(route.auth({ url: new URL('http://localhost/dsh-flash-mail/api/setup') }), 'required');
 
-  const panel = await invoke(route, 'GET', '/dsh-exchange-mail/panel/');
+  const panel = await invoke(route, 'GET', '/dsh-flash-mail/panel/');
   assert.equal(panel.statusCode, 200);
 
-  const allowed = await invoke(route, 'GET', '/dsh-exchange-mail/api/setup');
+  const allowed = await invoke(route, 'GET', '/dsh-flash-mail/api/setup');
   assert.equal(allowed.statusCode, 200);
   assert.equal(json(allowed.body).account.configured, false);
 });
 
 test('the Host receives CLI environment variables and an account-aware agent hint', () => {
   const { envContributor, promptOptions } = setupPlugin();
-  assert.deepEqual(Object.keys(envContributor.variables).sort(), ['DSH_EXCHANGE_MAIL_CLI', 'DSH_EXCHANGE_MAIL_CONFIG']);
-  assert.equal(envContributor.variables.DSH_EXCHANGE_MAIL_CLI.description.includes('node'), true);
+  assert.deepEqual(Object.keys(envContributor.variables).sort(), ['DSH_FLASH_MAIL_CLI', 'DSH_FLASH_MAIL_CONFIG']);
+  assert.equal(envContributor.variables.DSH_FLASH_MAIL_CLI.description.includes('node'), true);
   const values = envContributor.resolve({});
-  assert.equal(typeof values.DSH_EXCHANGE_MAIL_CLI, 'string');
-  assert.equal(typeof values.DSH_EXCHANGE_MAIL_CONFIG, 'string');
+  assert.equal(typeof values.DSH_FLASH_MAIL_CLI, 'string');
+  assert.equal(typeof values.DSH_FLASH_MAIL_CONFIG, 'string');
   assert.match(promptOptions.text, /accounts/);
   assert.match(promptOptions.text, /--account/);
   assert.match(promptOptions.text, /--password-stdin/);
