@@ -1,6 +1,6 @@
 # 架构
 
-`@hiwujie/dsh-exchange-mail` 是一个 DSH 组合包，在同一套账号列表之上提供三个入口：
+`dsh-flash-mail` 是一个 DSH 组合包，在同一套账号列表之上提供三个入口：
 
 1. 侧边栏面板（同源页面）。
 2. `/dsh-exchange-mail/api/*` JSON 接口。

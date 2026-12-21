@@ -1,5 +1,5 @@
 # Exchange/EWS + IMAP/SMTP mailbox: sidebar client, account switcher, setup wizard and an agent CLI.
-# Modified 2026-12-21: plugin row name now references the @hiwujie/dsh-exchange-mail fork package.
+# Modified 2026-12-21: plugin row name now references the dsh-flash-mail fork package.
 - insert:
     - id: dsh-exchange-mail
-      name: '@hiwujie/dsh-exchange-mail'
+      name: 'dsh-flash-mail'

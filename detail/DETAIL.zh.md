@@ -1,4 +1,4 @@
-# @hiwujie/dsh-exchange-mail
+# dsh-flash-mail
 
 DSH 侧栏里的 **Exchange（EWS）+ IMAP/SMTP 通用邮箱**。可以保存多个账号，在顶栏下拉切换，面板与 Agent CLI 共用同一份本地账号。界面只显示当前邮箱，不做聚合。
 

@@ -5,21 +5,21 @@
 - 上游基线：`main` 分支 commit `fc62b35`（版本 `0.2.7`），完整历史已拉取。
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
-- Git remote：`upstream` 指向 `https://github.com/onblog/dsh-exchange-mail.git`；`origin` 指向本 fork `https://github.com/hiwujie/dsh-exchange-mail.git`。
+- Git remote：`upstream` 指向 `https://github.com/onblog/dsh-exchange-mail.git`；`origin` 指向本 fork `https://github.com/hiwujie/dsh-flash-mail.git`。
 
 ## 包名与仓库
 
-2026-12-21 已将占位符替换为真实值：
+2026-12-21 已从 fork 初始占位符迁移到当前值：
 
 | 项目 | 当前值 |
 | --- | --- |
-| `@hiwujie/dsh-exchange-mail` | npm 包名 / DSH 插件 id |
-| `hiwujie/dsh-exchange-mail` | GitHub 仓库（README 链接、`package.json` 的 repository / homepage / bugs、面板里的项目链接等） |
+| `dsh-flash-mail` | npm 包名 / DSH 插件 id |
+| `hiwujie/dsh-flash-mail` | GitHub 仓库（README 链接、`package.json` 的 repository / homepage / bugs、面板里的项目链接等） |
 
 如果以后要再次改名或迁移仓库（脚本读取当前 `package.json` 的 `name` 与 `repository` 作为旧值）：
 
 ```bash
-npm run rename -- --name @新scope/dsh-exchange-mail --repo https://github.com/新用户名/dsh-exchange-mail
+npm run rename -- --name 新包名 --repo https://github.com/新用户名/新仓库名
 npm run check
 npm pack --dry-run
 ```
@@ -52,21 +52,21 @@ npm pack --dry-run  # 确认实际打包文件
 
 ## 发布到 npm 清单（AGPL-3.0-only）
 
-- [ ] 确认包名 `@hiwujie/dsh-exchange-mail` 与仓库 `hiwujie/dsh-exchange-mail` 在所有位置一致（三处插件 id 同步）；如需再改名用 `npm run rename`。
+- [ ] 确认包名 `dsh-flash-mail` 与仓库 `hiwujie/dsh-flash-mail` 在所有位置一致（三处插件 id 同步）；如需再改名用 `npm run rename`。
 - [ ] 更新 `package.json` 的 `version`（当前 `0.2.7`）和 `CHANGELOG.md`。
 - [ ] 确认 `README.md` / `README.zh-CN.md` 的安装命令、截图地址、仓库链接都指向新仓库，且**保留**上游署名链接和 fork 说明。
 - [ ] 确认 `LICENSE` 未改动、`license` 字段仍是 `AGPL-3.0-only`；给继续修改的源文件补上带日期的修改说明。
 - [ ] `npm run check`、`npm pack --dry-run` 全绿；未新增 install 脚本（`verify` 会拒绝）。
-- [ ] `npm login` 后执行 `npm publish --access public`（scoped 包默认私有，必须显式 `--access public`；`publishConfig.access` 已设为 `public`）。
+- [ ] `npm login` 后执行 `npm publish`（未加 scope 的包默认公开；`publishConfig.access` 已设为 `public`；若以后改成 scoped 包名则需 `--access public`）。
 - [ ] 打 tag 并推送：`git tag vX.Y.Z && git push origin main --tags`。
 - [ ] 发布后保持完整对应源码可获取（AGPL 的要求）；通过网站提供修改版时还要向用户提供源码地址。
 - [ ] 不要改为闭源或添加禁止商用等额外限制。上游作者 Martin 的商业授权只覆盖上游项目；本 fork 无权授予商业授权，需要闭源请直接联系上游作者。
 
 ## 本次初始化修改（2026-12-21）
 
-- `package.json` / `package-lock.json`：`name` 改为 `@hiwujie/dsh-exchange-mail`，`repository` / `homepage` / `bugs` 与 `dsh.*` 元数据指向 fork 仓库 `hiwujie/dsh-exchange-mail`，新增 `rename` 脚本；`version` 暂保持 `0.2.7`。
-- `cordis.patch.yml`：插件行 `name` 改为带引号的 `'@hiwujie/dsh-exchange-mail'`，行 `id` 保持 `dsh-exchange-mail`。
-- `lib/client.js`：`__ModuleLoader__.load` 的 `id` 改为 `@hiwujie/dsh-exchange-mail`；`lib/index.js`：导出 `name` 同步改名。
+- `package.json` / `package-lock.json`：`name` 改为 `dsh-flash-mail`，`repository` / `homepage` / `bugs` 与 `dsh.*` 元数据指向 fork 仓库 `hiwujie/dsh-flash-mail`，新增 `rename` 脚本；`version` 暂保持 `0.2.7`。
+- `cordis.patch.yml`：插件行 `name` 改为带引号的 `'dsh-flash-mail'`，行 `id` 保持 `dsh-exchange-mail`。
+- `lib/client.js`：`__ModuleLoader__.load` 的 `id` 改为 `dsh-flash-mail`；`lib/index.js`：导出 `name` 同步改名。
 - `test/index.test.mjs`：插件名断言改为新包名。
 - `scripts/verify.mjs`：允许 scoped 包名与 fork 仓库地址，并强制要求两份 README 保留新包名和上游署名链接；`cordis.patch.yml` 校验兼容带引号的 YAML 值。
 - `public/mail.js`：面板里的项目链接改为 fork 仓库。

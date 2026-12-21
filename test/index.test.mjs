@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
-// Modified 2026-12-21: expected plugin name updated for the @hiwujie/dsh-exchange-mail fork.
+// Modified 2026-12-21: expected plugin name updated for the dsh-flash-mail fork.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,7 +73,7 @@ async function invoke(route, method, url) {
 }
 
 test('the plugin row, client and module id use the same package name', () => {
-  assert.equal(name, '@hiwujie/dsh-exchange-mail');
+  assert.equal(name, 'dsh-flash-mail');
   assert.equal(PREFIX, '/dsh-exchange-mail');
   assert.equal(inject.includes('webServer'), true);
   assert.equal(inject.includes('connection'), false);

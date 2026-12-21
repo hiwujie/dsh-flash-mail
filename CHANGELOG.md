@@ -2,7 +2,7 @@
 
 ## Unreleased (secondary-development fork)
 
-- Forked from `onblog/dsh-exchange-mail` 0.2.7 under AGPL-3.0-only. Package name and plugin/module id changed to the scoped `@hiwujie/dsh-exchange-mail`; repository, homepage and bugs URLs point at the fork repository `hiwujie/dsh-exchange-mail`; README fork notices and license attribution added; `scripts/verify.mjs` accepts scoped names and fork repositories; `scripts/rename.mjs` can rename the package/repository again later. No functional changes yet; route prefix, config directory, CLI bin and slot keys remain as upstream.
+- Forked from `onblog/dsh-exchange-mail` 0.2.7 under AGPL-3.0-only. Package name and plugin/module id changed to `dsh-flash-mail`; repository, homepage and bugs URLs point at the fork repository `hiwujie/dsh-flash-mail`; README fork notices and license attribution added; `scripts/verify.mjs` accepts scoped and unscoped names plus fork repositories; `scripts/rename.mjs` can rename the package/repository again later. No functional changes yet; route prefix, config directory, CLI bin and slot keys remain as upstream.
 
 ## 0.2.7
 

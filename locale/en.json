@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "@hiwujie/dsh-exchange-mail",
+    "title": "dsh-flash-mail",
     "description": "Exchange (EWS) and IMAP/SMTP mailboxes for DSH: provider presets, multiple accounts with a switcher, sidebar reading and sending, attachments and an agent CLI.",
     "detail": "detail/DETAIL.md"
   }
