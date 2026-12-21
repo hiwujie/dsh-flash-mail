@@ -1,5 +1,5 @@
 {
-  "name": "dsh-exchange-mail",
+  "name": "@hiwujie/dsh-exchange-mail",
   "version": "0.2.7",
   "description": "Exchange (EWS) and IMAP/SMTP mailbox for DeepSeek Harness: provider presets, multiple accounts, sidebar client and agent CLI.",
   "license": "AGPL-3.0-only",
@@ -24,8 +24,8 @@
     "manifestVersion": 1,
     "displayName": "DSH 邮箱",
     "description": "Exchange（EWS）+ IMAP/SMTP 通用邮箱：服务商预设、多账号下拉切换、收发信、附件下载与 Agent CLI",
-    "homepage": "https://github.com/onblog/dsh-exchange-mail",
-    "repository": "https://github.com/onblog/dsh-exchange-mail",
+    "homepage": "https://github.com/hiwujie/dsh-exchange-mail",
+    "repository": "https://github.com/hiwujie/dsh-exchange-mail",
     "engines": {
       "dsh": "^0.3.0-rc.4"
     },
@@ -70,6 +70,7 @@
     "test": "node --test test/*.test.mjs",
     "verify": "node scripts/verify.mjs",
     "check": "npm test && npm run verify",
+    "rename": "node scripts/rename.mjs",
     "prepublishOnly": "npm run check"
   },
   "files": [
@@ -88,11 +89,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/onblog/dsh-exchange-mail.git"
+    "url": "git+https://github.com/hiwujie/dsh-exchange-mail.git"
   },
-  "homepage": "https://github.com/onblog/dsh-exchange-mail",
+  "homepage": "https://github.com/hiwujie/dsh-exchange-mail",
   "bugs": {
-    "url": "https://github.com/onblog/dsh-exchange-mail/issues"
+    "url": "https://github.com/hiwujie/dsh-exchange-mail/issues"
   },
   "publishConfig": {
     "access": "public",

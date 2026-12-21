@@ -12,7 +12,7 @@ Do not include real credentials, private keys, mailbox contents or production ho
 
 ## Security model
 
-`dsh-exchange-mail` is a local-first Exchange/EWS + IMAP/SMTP mail client with a deliberately small surface:
+`@hiwujie/dsh-exchange-mail` (fork of `onblog/dsh-exchange-mail`) is a local-first Exchange/EWS + IMAP/SMTP mail client with a deliberately small surface:
 
 - **The API needs the Host session.** Every `/dsh-exchange-mail/api/*` route is registered with the Host WebServer's `auth: 'required'` policy. Panel HTML and static assets are explicitly anonymous. The API sends no CORS headers and is meant for the same-origin panel.
 - **Transport encryption is required.** Exchange endpoints must be `https://`; IMAP/SMTP use implicit TLS or STARTTLS (non-993/465 ports force STARTTLS). `insecureTls` skips certificate verification only when the user explicitly enables it; it is not a silent default.

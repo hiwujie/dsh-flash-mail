@@ -1,6 +1,6 @@
 # Architecture
 
-`dsh-exchange-mail` is one DSH bundle with three surfaces over two mail transports:
+`@hiwujie/dsh-exchange-mail` is one DSH bundle with three surfaces over two mail transports:
 
 1. A sidebar panel served as a same-origin page.
 2. A JSON API under `/dsh-exchange-mail/api/*`.

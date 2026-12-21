@@ -1,24 +1,26 @@
 <div align="center">
 
-<img src="icon.svg" width="76" height="76" alt="dsh-exchange-mail 图标">
+<img src="icon.svg" width="76" height="76" alt="@hiwujie/dsh-exchange-mail 图标">
 
-# dsh-exchange-mail · DSH 邮箱
+# @hiwujie/dsh-exchange-mail · DSH 邮箱
 
 **DeepSeek Harness 里的 Exchange（EWS）与 IMAP/SMTP 通用邮箱：服务商预设、多账号下拉切换与 Agent CLI。**
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
+`@hiwujie/dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
-<img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
+<img src="https://raw.githubusercontent.com/hiwujie/dsh-exchange-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 
 </div>
 
 ---
 
-`dsh-exchange-mail` 在 DSH 侧栏加一个「邮件」入口。一个账号可以是走 EWS + NTLM 的公司 Exchange，另一个账号可以是 Gmail、QQ/Foxmail、163、126、Yeah、Outlook、iCloud、Yahoo 或任意自定义 IMAP/SMTP 邮箱。多个邮箱保存在同一份本地账号列表里，通过顶栏下拉切换；界面只显示当前邮箱，不做跨账号聚合。
+> **二次开发衍生版本**：本项目基于 [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail)（AGPL-3.0-only）修改而来，修改日期 2026-12-21。原始版权归 Martin 所有。衍生版本源码仓库：[hiwujie/dsh-exchange-mail](https://github.com/hiwujie/dsh-exchange-mail)，同样以 AGPL-3.0-only 发布。当前修改：npm 包名与插件 id 改为 `@hiwujie/dsh-exchange-mail`，发布元数据指向本仓库，校验脚本适配 scoped 包名并保留上游署名。开发与发布说明见 [FORK_NOTES.md](https://github.com/hiwujie/dsh-exchange-mail/blob/main/FORK_NOTES.md)。
 
-为了兼容已有的 npm 包、GitHub 仓库和插件市场链接，包名继续保留为 `dsh-exchange-mail`，但功能已经覆盖通用邮箱。旧版单 Exchange 配置文件会在首次读取时自动迁移为多账号结构。
+`@hiwujie/dsh-exchange-mail` 在 DSH 侧栏加一个「邮件」入口。一个账号可以是走 EWS + NTLM 的公司 Exchange，另一个账号可以是 Gmail、QQ/Foxmail、163、126、Yeah、Outlook、iCloud、Yahoo 或任意自定义 IMAP/SMTP 邮箱。多个邮箱保存在同一份本地账号列表里，通过顶栏下拉切换；界面只显示当前邮箱，不做跨账号聚合。
+
+本包沿用上游的路由前缀 `/dsh-exchange-mail`、配置目录 `~/.dsh-exchange-mail` 与 CLI 名 `dsh-exchange-mail`，因此不能与上游 `dsh-exchange-mail` 插件同时启用。旧版单 Exchange 配置文件会在首次读取时自动迁移为多账号结构。
 
 ## 功能
 
@@ -58,15 +60,15 @@
 ### 从 npm 安装（推荐）
 
 ```bash
-dsh plugin --profile web add dsh-exchange-mail
-dsh --profile web --dump-config   # 能看到 dsh-exchange-mail 这一层即安装成功
+dsh plugin --profile web add @hiwujie/dsh-exchange-mail
+dsh --profile web --dump-config   # 能看到 @hiwujie/dsh-exchange-mail 这一行即安装成功
 dsh --profile web                 # 重启宿主，侧栏出现「邮件」
 ```
 
 ### 从 GitHub 安装（锁定 commit）
 
 ```bash
-dsh plugin --profile web add "github:onblog/dsh-exchange-mail#<commit>"
+dsh plugin --profile web add "github:hiwujie/dsh-exchange-mail#<commit>"
 ```
 
 ### 从本地目录安装
@@ -78,7 +80,7 @@ dsh plugin --profile web add ./dsh-exchange-mail
 ### 卸载
 
 ```bash
-dsh plugin --profile web remove dsh-exchange-mail
+dsh plugin --profile web remove @hiwujie/dsh-exchange-mail
 ```
 
 ## 服务商与凭据
@@ -289,8 +291,8 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 
 ## 许可证
 
-Copyright (C) 2026 Martin。
+Copyright (C) 2026 Martin；衍生修改部分 Copyright (C) 2026 本仓库维护者。
 
-本项目以 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）发布。你可以自由使用、修改和再分发；通过网站提供修改版时，必须同时以同一许可证提供源代码，且不提供任何担保。
+本衍生版本以 [GNU Affero General Public License v3.0 only](LICENSE)（`AGPL-3.0-only`）发布，与上游相同。你可以自由使用、修改和再分发；通过网站提供修改版时，必须同时以同一许可证提供对应源代码，且不提供任何担保。修改后的完整源码见 [本仓库](https://github.com/hiwujie/dsh-exchange-mail)。
 
-如果无法遵守 AGPL（例如闭源分发，或托管修改版但不公开源码），可以单独洽谈商业授权。请通过 [GitHub](https://github.com/onblog) 联系作者。
+上游作者 Martin 另提供上游项目的商业授权选项（见 [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail)）。本衍生版本不提供额外的商业授权；如无法遵守 AGPL，请直接联系上游作者。

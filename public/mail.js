@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
+// Modified 2026-12-21: project link points at the @hiwujie/dsh-exchange-mail fork repository.
 
 /**
  * Mailbox panel runtime. Every request goes to this plugin's own Host route
@@ -18,7 +19,7 @@
 
   const PREFIX = '/dsh-exchange-mail';
   const API = new URL(`${PREFIX}/api/`, location.origin);
-  const GITHUB_URL = 'https://github.com/onblog/dsh-exchange-mail';
+  const GITHUB_URL = 'https://github.com/hiwujie/dsh-exchange-mail';
   const params = new URLSearchParams(location.search);
   const demo = params.get('demo') === '1';
   const PAGE_SIZE = 30;

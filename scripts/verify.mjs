@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
+// Modified 2026-12-21: accepts a scoped fork package name and fork repository URLs.
 
 /**
  * Pre-publish consistency check: manifest, client registration, locales,
@@ -38,12 +39,14 @@ const requiredFiles = [
 for (const file of requiredFiles) if (!exists(file)) fail(`missing ${file}`);
 
 if (manifest.license !== 'AGPL-3.0-only') fail('license must be AGPL-3.0-only');
-if (!/^dsh-[a-z0-9-]+$/.test(manifest.name)) fail('package name must be a lowercase dsh-* slug');
+if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?dsh-[a-z0-9-]+$/.test(manifest.name)) {
+  fail('package name must be a lowercase dsh-* slug, optionally under an npm scope');
+}
 if (!manifest.description) fail('package description is required');
 if (!manifest.version || !/^\d+\.\d+\.\d+/.test(manifest.version)) fail('a semantic version is required');
 if (!manifest.author?.name || !manifest.author?.email) fail('author name and email are required');
-if (!manifest.repository?.url?.includes(`github.com/onblog/${manifest.name}`)) {
-  fail(`repository.url must point at github.com/onblog/${manifest.name}`);
+if (!/^git\+https:\/\/github\.com\/[^/]+\/[^/]+\.git$/.test(manifest.repository?.url ?? '')) {
+  fail('repository.url must be a GitHub git+https URL');
 }
 
 for (const [subpath, target] of Object.entries(manifest.exports ?? {})) {
@@ -80,11 +83,23 @@ for (const entry of ['lib', 'public', 'locale', 'detail', 'docs', 'scripts', 'ic
 }
 
 const patch = read('cordis.patch.yml');
-if (!patch.includes(`name: ${manifest.name}`)) fail(`cordis.patch.yml must reference ${manifest.name}`);
+const escapedName = manifest.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+if (!new RegExp(`^\\s*name:\\s*['"]?${escapedName}['"]?\\s*$`, 'm').test(patch)) {
+  fail(`cordis.patch.yml must reference ${manifest.name}`);
+}
 
 const client = read('lib/client.js');
 const registration = /id:\s*'([^']+)'/.exec(client)?.[1];
 if (registration !== manifest.name) fail(`client module id must equal ${manifest.name}, found ${registration}`);
+
+// AGPL-3.0 §5: derivative works must keep the original attribution and license.
+for (const file of ['README.md', 'README.zh-CN.md']) {
+  const text = read(file);
+  if (!text.includes(manifest.name)) fail(`${file} must reference ${manifest.name}`);
+  if (!text.includes('https://github.com/onblog/dsh-exchange-mail')) {
+    fail(`${file} must keep the upstream attribution link https://github.com/onblog/dsh-exchange-mail`);
+  }
+}
 if (!client.includes('ctx.locale')) fail('client.js must follow the Host locale service');
 if (!client.includes('/dsh-exchange-mail/panel/')) fail('client.js must mount the panel under /dsh-exchange-mail/panel/');
 

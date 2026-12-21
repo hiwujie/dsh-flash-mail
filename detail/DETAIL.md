@@ -1,4 +1,4 @@
-# dsh-exchange-mail
+# @hiwujie/dsh-exchange-mail
 
 A **Mail** entry in the DSH sidebar for **Exchange (EWS)** and **IMAP/SMTP** mailboxes. Save several accounts, switch them from the header, and use the same accounts from the panel and the agent CLI. Only the active mailbox is shown; nothing is aggregated.
 

@@ -30,9 +30,10 @@
 
 ## Metadata and licensing
 
-- The package name `dsh-exchange-mail` appears in three places that must stay in sync: `package.json` `name`, the `id` in `lib/client.js`, and the plugin row `name` in `cordis.patch.yml`.
+- This repository is a secondary-development fork of `onblog/dsh-exchange-mail`. The npm package name is `@hiwujie/dsh-exchange-mail` (use `npm run rename -- --name <pkg> --repo <github-url>` if it must change again). It appears in three places that must stay in sync: `package.json` `name`, the `id` in `lib/client.js`, and the plugin row `name` in `cordis.patch.yml` (quoted because scoped names start with `@`). The row `id` stays `dsh-exchange-mail`.
+- The route prefix `/dsh-exchange-mail`, config directory `~/.dsh-exchange-mail`, CLI bin name `dsh-exchange-mail` and internal slot keys are shared with upstream; do not enable this fork and the upstream plugin in the same profile. Keep them unchanged unless you also update `README.md`, `README.zh-CN.md`, `lib/index.js`, `public/mail.js`, `lib/client.js` and the tests together.
 - Keep `locale/*.json`, `detail/`, `icon.svg`, `screenshots.json` and the `dsh` metadata in `package.json` consistent. Real repository URLs only.
-- The project is `AGPL-3.0-only` with a separate commercial option. Do not add dependencies or assets whose licenses are incompatible.
+- The project is `AGPL-3.0-only`. Keep the upstream attribution link and the fork notice in both READMEs, keep `LICENSE` unchanged, and add a dated modification note to files you change. Do not add dependencies or assets whose licenses are incompatible; do not add a closed-source or non-commercial restriction.
 - Do not commit real company domains, personal mailboxes, passwords, EWS URLs or exported mail.
 
 ## Verification

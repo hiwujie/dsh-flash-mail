@@ -1,24 +1,26 @@
 <div align="center">
 
-<img src="icon.svg" width="76" height="76" alt="dsh-exchange-mail icon">
+<img src="icon.svg" width="76" height="76" alt="@hiwujie/dsh-exchange-mail icon">
 
-# dsh-exchange-mail · DSH 邮箱
+# @hiwujie/dsh-exchange-mail · DSH 邮箱
 
 **Exchange (EWS) and IMAP/SMTP mailboxes inside DeepSeek Harness — provider presets, a multiple-account switcher, and an agent CLI.**
 
 🇨🇳 <a href="README.zh-CN.md">中文</a> · 🇺🇸 English
 
-`dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
+`@hiwujie/dsh-exchange-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
-<img src="https://raw.githubusercontent.com/onblog/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
+<img src="https://raw.githubusercontent.com/hiwujie/dsh-exchange-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
 
 </div>
 
 ---
 
-`dsh-exchange-mail` adds a **Mail** entry to the DSH sidebar. One account can be an on-premises Exchange/Exchange Online mailbox over EWS + NTLM; others can be Gmail, QQ/Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo or any custom IMAP/SMTP mailbox. Several mailboxes live in one local account list and are switched from the header dropdown. Only the active mailbox is shown; messages are never aggregated across accounts.
+> **Secondary-development fork**: this project is a modified fork of [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail) (AGPL-3.0-only), modified on 2026-12-21. Original copyright remains with Martin. Fork source: [hiwujie/dsh-exchange-mail](https://github.com/hiwujie/dsh-exchange-mail), released under the same AGPL-3.0-only license. Changes so far: npm package name and plugin id renamed to `@hiwujie/dsh-exchange-mail`, publish metadata pointed at this repository, and the verify script adapted for scoped package names while keeping upstream attribution. Development and release notes: [FORK_NOTES.md](https://github.com/hiwujie/dsh-exchange-mail/blob/main/FORK_NOTES.md).
 
-The package name is kept as `dsh-exchange-mail` for compatibility with existing npm, GitHub and marketplace links, while the plugin now covers general mailboxes as well. Legacy single-Exchange configuration files are migrated automatically on first read.
+`@hiwujie/dsh-exchange-mail` adds a **Mail** entry to the DSH sidebar. One account can be an on-premises Exchange/Exchange Online mailbox over EWS + NTLM; others can be Gmail, QQ/Foxmail, 163, 126, Yeah, Outlook, iCloud, Yahoo or any custom IMAP/SMTP mailbox. Several mailboxes live in one local account list and are switched from the header dropdown. Only the active mailbox is shown; messages are never aggregated across accounts.
+
+This fork keeps the upstream route prefix `/dsh-exchange-mail`, config directory `~/.dsh-exchange-mail` and CLI name `dsh-exchange-mail`, so it cannot be enabled at the same time as the upstream `dsh-exchange-mail` plugin. Legacy single-Exchange configuration files are migrated automatically on first read.
 
 ## Features
 
@@ -58,15 +60,15 @@ Runtime dependencies are `imapflow`, `nodemailer` and `mailparser`; npm installs
 ### From npm (recommended)
 
 ```bash
-dsh plugin --profile web add dsh-exchange-mail
-dsh --profile web --dump-config   # a dsh-exchange-mail row means it is installed
+dsh plugin --profile web add @hiwujie/dsh-exchange-mail
+dsh --profile web --dump-config   # an @hiwujie/dsh-exchange-mail row means it is installed
 dsh --profile web                 # restart, then open "Mail" in the sidebar
 ```
 
 ### From GitHub (pinned)
 
 ```bash
-dsh plugin --profile web add "github:onblog/dsh-exchange-mail#<commit>"
+dsh plugin --profile web add "github:hiwujie/dsh-exchange-mail#<commit>"
 ```
 
 ### From a local checkout
@@ -78,7 +80,7 @@ dsh plugin --profile web add ./dsh-exchange-mail
 ### Uninstall
 
 ```bash
-dsh plugin --profile web remove dsh-exchange-mail
+dsh plugin --profile web remove @hiwujie/dsh-exchange-mail
 ```
 
 ## Providers and credentials
@@ -289,8 +291,8 @@ They are installed from npm and not vendored. EWS, NTLMv2, MD4, SOAP and the pan
 
 ## License
 
-Copyright (C) 2026 Martin.
+Copyright (C) 2026 Martin; fork modifications Copyright (C) 2026 this repository's maintainers.
 
-`dsh-exchange-mail` is released under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`). You may use, modify and redistribute it, but a modified version offered over a network must also offer its source under the same license, and there is no warranty.
+`@hiwujie/dsh-exchange-mail` is released under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), the same license as upstream. You may use, modify and redistribute it, but a modified version offered over a network must also offer its source under the same license, and there is no warranty. The complete modified source is available in [this repository](https://github.com/hiwujie/dsh-exchange-mail).
 
-For uses that cannot comply with the AGPL — closed-source redistribution, or hosting a modified version without publishing its source — a separate commercial license is available. Contact the maintainer through [GitHub](https://github.com/onblog) to discuss terms.
+Upstream author Martin separately offers a commercial license for the upstream project (see [onblog/dsh-exchange-mail](https://github.com/onblog/dsh-exchange-mail)). This fork does not offer an additional commercial license; if you cannot comply with the AGPL, contact the upstream author directly.
