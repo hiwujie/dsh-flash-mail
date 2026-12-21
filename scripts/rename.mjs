@@ -53,14 +53,16 @@ const oldName = manifest.name;
 const oldRepoMatch = /github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/.exec(manifest.repository?.url ?? '');
 const oldSlug = oldRepoMatch ? `${oldRepoMatch[1]}/${oldRepoMatch[2]}` : PLACEHOLDER_SLUG;
 
-// Package-name entries come first: the scoped name contains the bare slug, so
-// replacing the bare slug first would corrupt the package name.
+// A scoped package name contains the bare owner/repo slug, so package names
+// are parked on a sentinel before the bare slug is replaced. This also keeps a
+// repo-only rename (same package name) from corrupting `@owner/repo` strings.
+const NAME_SENTINEL = '\u0000dsh-fork-package-name\u0000';
 const replacements = new Map();
 const add = (from, to) => {
   if (from && from !== to && !replacements.has(from)) replacements.set(from, to);
 };
-add(oldName, name);
-add(PLACEHOLDER_NAME, name);
+add(oldName, NAME_SENTINEL);
+add(PLACEHOLDER_NAME, NAME_SENTINEL);
 add(oldSlug, nextSlug);
 add(PLACEHOLDER_SLUG, nextSlug);
 
@@ -79,6 +81,7 @@ function walk(dir) {
     const before = fs.readFileSync(full, 'utf8');
     let after = before;
     for (const [from, to] of replacements) after = after.split(from).join(to);
+    after = after.split(NAME_SENTINEL).join(name);
     if (after !== before) {
       fs.writeFileSync(full, after);
       changed += 1;
