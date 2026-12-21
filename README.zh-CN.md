@@ -8,7 +8,7 @@
 
 🇨🇳 中文 · 🇺🇸 <a href="README.md">English</a>
 
-`dsh-flash-mail` 0.2.7 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
+`dsh-flash-mail` 0.3.0 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
 <img src="https://raw.githubusercontent.com/hiwujie/dsh-flash-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
 

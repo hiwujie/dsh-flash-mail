@@ -49,7 +49,7 @@ npm pack --dry-run  # 确认实际打包文件
 ## 发布到 npm 清单（AGPL-3.0-only）
 
 - [ ] 确认包名 `dsh-flash-mail` 与仓库 `hiwujie/dsh-flash-mail` 在 `package.json`、`cordis.patch.yml`、README 与文档中一致；三处插件 id 同步。
-- [ ] 更新 `package.json` 的 `version`（当前 `0.2.7`；改名并改动内部标识后建议升到 `0.3.0` 之类）和 `CHANGELOG.md`。
+- [ ] 更新 `package.json` 的 `version`（当前 `0.3.0`）和 `CHANGELOG.md`。
 - [ ] 确认两份 README 的安装命令、截图地址、仓库链接指向新仓库，且**保留**上游署名链接和 fork 说明。
 - [ ] 确认 `LICENSE` 未改动、`license` 字段仍是 `AGPL-3.0-only`；给继续修改的源文件补上带日期的修改说明。
 - [ ] `npm run check`、`npm pack --dry-run` 全绿；未新增 install 脚本（`verify` 会拒绝）。

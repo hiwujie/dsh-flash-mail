@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (secondary-development fork)
+## 0.3.0
 
 - Forked from `onblog/dsh-exchange-mail` 0.2.7 under AGPL-3.0-only and fully re-branded to `dsh-flash-mail`: npm package name, DSH plugin/module id and plugin row id; GitHub repository `hiwujie/dsh-flash-mail`; route prefix `/dsh-flash-mail`; config/cache directory `~/.dsh-flash-mail`; CLI bin `dsh-flash-mail`; env vars `FLASH_MAIL_*` and `DSH_FLASH_MAIL_*`; client slot key, message sources, iframe id, locale/effect names, IMAP client info and icon ids. README fork notices and license attribution added; `scripts/verify.mjs` accepts scoped/unscoped names and fork repositories; `scripts/rename.mjs` can rename package and repository references later. No functional changes beyond the rename; the fork can now be enabled alongside upstream `dsh-exchange-mail` (separate route and config directory). The old upstream `~/.dsh-exchange-mail` config is not read automatically.
 
