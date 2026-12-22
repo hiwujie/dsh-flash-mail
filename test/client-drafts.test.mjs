@@ -364,6 +364,7 @@ test('save draft and send persist fields through the drafts API, upload pending 
     subject: 'Hello',
     text: 'Body text',
     html: '',
+    separate: false,
     accountId: 'a1',
   });
   const uploads = calls.filter((call) => call.href.includes('/api/drafts/upload'));

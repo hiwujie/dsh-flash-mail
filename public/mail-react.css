@@ -373,9 +373,17 @@
 .dsh-flash-mail-root .contact-name strong{font-size:12px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .dsh-flash-mail-root .contact-email{font-size:12px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;margin-top:1px}
 .dsh-flash-mail-root .contact-meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:4px;font-size:11px;color:var(--dsw-alias-label-tertiary)}
+.dsh-flash-mail-root .contact-extra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .contact-group{display:inline-flex;align-items:center;padding:0 6px;border-radius:9px;line-height:17px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);color:var(--dsw-alias-state-business-primary)}
+.dsh-flash-mail-root .contact-groups{display:flex;gap:6px;flex-wrap:wrap;padding:10px 22px;border-bottom:1px solid var(--dsw-alias-border-l2);flex:none}
+.dsh-flash-mail-root .contact-group-chip{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:14px;font-size:11px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
+.dsh-flash-mail-root .contact-group-chip:hover{background:var(--dsw-alias-interactive-bg-hover)}
+.dsh-flash-mail-root .contact-group-chip.on{border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 40%, transparent);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-state-business-primary);font-weight:600}
 .dsh-flash-mail-root .contact-actions{display:flex;gap:4px;flex-shrink:0}
 .dsh-flash-mail-root .contact-dialog .field{margin-bottom:14px}
 .dsh-flash-mail-root .contact-dialog .field .input{margin-top:0}
+.dsh-flash-mail-root .contact-fields-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.dsh-flash-mail-root .contact-fields-grid .field{min-width:0}
 .dsh-flash-mail-root .contact-dialog .dialog-actions{margin-top:16px}
 .dsh-flash-mail-root .addressfield{position:relative}
 .dsh-flash-mail-root .suggest-menu{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:45;max-height:240px;overflow:auto;padding:5px;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;background:var(--dsw-alias-bg-layer-1);box-shadow:var(--dsw-shadow-lv3);animation:dsh-flash-mail-fade .12s ease}
@@ -508,6 +516,9 @@
 .dsh-flash-mail-root .assistant-heading p{font-size:12px;color:var(--dsw-alias-label-tertiary);margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dsh-flash-mail-root .assistant-head .btn{flex-shrink:0}
 .dsh-flash-mail-root .assistant-body{flex:1 1 auto;min-height:0;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.dsh-flash-mail-root .assistant-guides{flex:none;display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
+.dsh-flash-mail-root .assistant-guide{padding:4px 8px;border:1px solid var(--dsw-alias-border-l2);border-radius:12px;font-size:11px;line-height:1.4;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-1)}
+.dsh-flash-mail-root .assistant-guide:hover{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 36%, transparent);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent)}
 .dsh-flash-mail-root .assistant-native{display:flex;flex:1 1 0;width:100%;height:100%;min-width:0;min-height:0;flex-direction:column;overflow:hidden}
 .dsh-flash-mail-root .assistant-state{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;padding:24px;font-size:12px;color:var(--dsw-alias-label-tertiary);text-align:center}
 .dsh-flash-mail-root .assistant-state.error{flex-direction:column;color:var(--dsw-alias-state-error-primary);align-items:stretch;text-align:left;overflow:auto}
@@ -925,10 +936,16 @@
 .dsh-flash-mail-root .mailbody-remote-banner>span{flex:1 1 150px;min-width:0}
 .dsh-flash-mail-root .mailbody-remote-banner .btn{padding:4px 8px;font-size:11px;flex-shrink:0}
 .dsh-flash-mail-root .compose-reminder{flex:none;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 22px;border-top:1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary) 30%, transparent);background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 10%, var(--dsw-alias-bg-layer-1));font-size:12px;line-height:1.5;color:var(--dsw-alias-label-primary)}
+.dsh-flash-mail-root .compose-separate-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .compose-separate-row input{width:14px;height:14px;accent-color:var(--dsw-alias-state-business-primary);margin:0}
+.dsh-flash-mail-root .compose-separate-row small{color:var(--dsw-alias-label-tertiary);font-size:11px}
 .dsh-flash-mail-root .compose-reminder-text{flex:1 1 190px;min-width:0}
 .dsh-flash-mail-root .compose-reminder-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .dsh-flash-mail-root .compose-reminder .btn{padding:4px 9px;font-size:11px}
 .dsh-flash-mail-root .fmt-signature{white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .fmt-source{white-space:nowrap;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .fmt-source.on{color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);font-weight:600}
+.dsh-flash-mail-root .compose-html-source{width:100%;min-height:260px;resize:vertical;font-family:var(--dsw-font-mono);font-size:12px;line-height:1.55;white-space:pre;overflow:auto}
 .dsh-flash-mail-root .settings-signature{flex-wrap:wrap}
 .dsh-flash-mail-root .settings-signature-control{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 .dsh-flash-mail-root .settings-signature-input{width:100%;min-height:76px;resize:vertical;font-size:12px;line-height:1.6}

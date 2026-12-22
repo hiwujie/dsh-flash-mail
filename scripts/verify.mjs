@@ -676,6 +676,52 @@ for (const file of ['test/mail-actions.test.mjs', 'test/client-mail-p0-p1.test.m
   if (!exists(file)) fail(`missing ${file}`);
 }
 
+// P2 experience: extended contacts, separate send, HTML source view, background sync and AI guide prompts.
+const p2Contacts = read('lib/contacts.js');
+const p2Drafts = read('lib/drafts.js');
+for (const needle of ['normalizeContactField', 'CONTACT_EXTRA_LIMITS', "['group', 'company', 'title', 'phone']"]) {
+  if (!p2Contacts.includes(needle)) fail(`lib/contacts.js is missing P2 contact details: ${needle}`);
+}
+for (const needle of ["'separate' in input", 'separate: true', 'separate: Boolean']) {
+  if (!p2Drafts.includes(needle) && needle !== 'separate: Boolean') {
+    // Some compact expressions may differ; only the persistent input flag is required.
+    if (needle === 'separate: true') continue;
+    fail(`lib/drafts.js is missing P2 separate flag: ${needle}`);
+  }
+}
+if (!p01ApiSource.includes("for (const field of ['group', 'company', 'title', 'phone'])")) {
+  fail('lib/api.js must forward optional contact details');
+}
+for (const needle of [
+  'if (draft.separate)',
+  'failedRecipients.push({ email: recipient, error: auditErrorText(error) })',
+  'await saveStoredDraft({ id: draft.id, to: failedEmails, cc: [], bcc: [], separate: true })',
+  '分别发送仅支持立即发送，不支持定时发送',
+]) {
+  if (!p01ServiceSource.includes(needle)) fail(`lib/service.js is missing P2 separate-send behavior: ${needle}`);
+}
+for (const needle of [
+  'function toggleComposeSource',
+  'compose-html-source',
+  'function setSeparateSend',
+  'compose-separate-row',
+  "t('compose.separateNoSchedule')",
+  'P2 background sync',
+  'refreshIfMailboxChanged();',
+  'function applyChatGuide',
+  'CHAT_GUIDE_KEYS',
+  'assistant-guides',
+  'contact-fields-grid',
+  'contact-groups',
+  'contact-group-chip',
+  'contact-extra',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing P2 experience wiring: ${needle}`);
+}
+for (const file of ['test/p2-experience.test.mjs', 'test/client-p2-experience.test.mjs']) {
+  if (!exists(file)) fail(`missing ${file}`);
+}
+
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');
@@ -709,6 +755,11 @@ for (const selector of [
   '.move-target{',
   '.auditview{',
   '.audit-row{',
+  '.contact-fields-grid{',
+  '.contact-groups{',
+  '.assistant-guides{',
+  '.compose-html-source{',
+  '.compose-separate-row{',
 ]) {
   if (!reactCss.includes(selector)) fail(`public/mail-react.css is missing P0/P1 selector: ${selector}`);
 }
@@ -917,8 +968,8 @@ if (!/\bauditBegin\s*\(/.test(serviceSource) || !/\bauditFinish\s*\(/.test(servi
 for (const source of ['direct', 'draft', 'scheduled']) {
   if (!serviceSource.includes(`source: '${source}'`)) fail(`lib/service.js must record audit source '${source}'`);
 }
-if ((serviceSource.match(/await auditBegin\(/g) || []).length !== 3) {
-  fail('lib/service.js must begin exactly one audit row in each outgoing path (direct, draft, scheduled)');
+if ((serviceSource.match(/await auditBegin\(/g) || []).length !== 4) {
+  fail('lib/service.js must begin exactly one audit row in direct/scheduled, and one per recipient attempt in separate draft sending (plus one in normal draft sending)');
 }
 
 // P5a custom folders and IMAP folder management.

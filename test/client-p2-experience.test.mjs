@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (C) 2026 Martin
+// Modified 2026-12-23: P2 client coverage for extended contact form, HTML source view, separate-send UI and AI guide prompts.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+function loadPlugin(fetch) {
+  let loaded;
+  const sandbox = { URL, URLSearchParams, console, setTimeout, clearTimeout, fetch, location: { origin: 'http://localhost', search: '' }, window: { __ModuleLoader__: { load(module) { loaded = module; } } } };
+  vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), sandbox);
+  const fakeReact = { createElement: (type, props, ...children) => ({ type, props, children }), useState: (value) => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useRef: (value) => ({ current: value }), Fragment: 'Fragment' };
+  const plugin = loaded.factory(() => fakeReact);
+  const dicts = {};
+  const bind = (ns) => (key, params) => {
+    let value = dicts[ns]?.en?.[key] ?? key;
+    if (params) for (const [name, replacement] of Object.entries(params)) value = String(value).replace(new RegExp(`\\{${name}\\}`, 'g'), String(replacement));
+    return value;
+  };
+  plugin.apply({ effect: (cb) => cb(), locale: { getSnapshot: () => ({ active: 'en' }), bind, register: (ns, messages) => { dicts[ns] = messages; return () => {}; }, subscribe: () => () => {} }, slots: { inject: (name, cb) => cb(), register: () => () => {} } });
+  return plugin.__test;
+}
+function json(payload) { return { ok: true, status: 200, json: async () => payload }; }
+function walk(node, fn) { if (!node || typeof node !== 'object') return; if (Array.isArray(node)) { node.forEach((item) => walk(item, fn)); return; } fn(node); if (Array.isArray(node.children)) node.children.forEach((item) => walk(item, fn)); }
+function find(tree, pred) { let hit = null; walk(tree, (node) => { if (!hit && pred(node)) hit = node; }); return hit; }
+function baseState(T, overrides = {}) { return { ...T.getState(), booted: true, accountLoaded: true, connected: true, account: { id: 'a1', configured: true, email: 'me@example.com' }, accounts: [{ id: 'a1', email: 'me@example.com' }], activeId: 'a1', view: 'mail', folder: 'inbox', items: [], total: 0, unread: 0, ...overrides }; }
+
+test('contact editor shows and saves group/company/title/phone fields and group filters render', async () => {
+  const calls = [];
+  const T = loadPlugin(async (url, options = {}) => {
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
+    calls.push({ url: String(url), body });
+    if (String(url).includes('/api/contacts/save')) return json({ ok: true, contact: { id: 'c1', email: body.email, name: body.name, ...body } });
+    return json({ ok: true });
+  });
+  T.ui.set(() => baseState(T));
+  T.actions.openContactEditor({ id: 'c1', email: 'alice@example.com', name: 'Alice', group: 'Clients', company: 'Acme', title: 'CTO', phone: '123' });
+  let tree = T.ContactEditor({ state: T.getState() });
+  const inputs = [];
+  walk(tree, (node) => { if (node.type === 'input') inputs.push(node); });
+  assert.equal(inputs.length, 6);
+  assert.equal(inputs[2].props.value, 'Clients');
+  assert.equal(inputs[3].props.value, 'Acme');
+  assert.equal(inputs[4].props.value, 'CTO');
+  assert.equal(inputs[5].props.value, '123');
+  T.actions.updateContactEditorField('company', 'Acme 2');
+  assert.equal(await T.actions.saveContactEditor(), undefined);
+  const save = calls.find((entry) => entry.url.includes('/api/contacts/save'));
+  assert.equal(save.body.group, 'Clients');
+  assert.equal(save.body.company, 'Acme 2');
+  assert.equal(save.body.title, 'CTO');
+  assert.equal(save.body.phone, '123');
+  T.actions.openContacts();
+  T.ui.set((prev) => ({ ...prev, view: 'contacts', contacts: { ...prev.contacts, loaded: true, loading: false, items: [{ id: 'c1', email: 'alice@example.com', name: 'Alice', group: 'Clients', company: 'Acme' }, { id: 'c2', email: 'bob@example.com', name: 'Bob', group: 'Vendors' }], total: 2 } }));
+  tree = T.ContactsView({ state: T.getState() });
+  assert.ok(find(tree, (node) => node.type === 'button' && node.props?.className?.includes('contact-group-chip') && node.children?.includes('Clients')));
+  T.actions.setContactsGroup('Clients');
+  tree = T.ContactsView({ state: T.getState() });
+  assert.ok(JSON.stringify(tree).includes('Alice'));
+  assert.equal(JSON.stringify(tree).includes('bob@example.com'), false);
+});
+
+test('HTML source view toggles without losing content and marks composer dirty', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  T.ui.set(() => baseState(T));
+  T.actions.openComposer({ html: '<p>Hello <b>source</b></p>', subject: 'Source test' });
+  assert.equal(T.getComposerDraft().html, '<p>Hello <b>source</b></p>');
+  assert.equal(T.actions.toggleComposeSource(), true);
+  assert.equal(T.getState().composeSource, true);
+  const tree = T.Composer({ state: T.getState() });
+  const source = find(tree, (node) => node.type === 'textarea' && String(node.props?.className || '').includes('compose-html-source'));
+  assert.ok(source);
+  assert.equal(source.props.defaultValue, '<p>Hello <b>source</b></p>');
+  assert.ok(find(tree, (node) => node.type === 'button' && node.props?.className?.includes('fmt-source') && node.props['aria-pressed'] === 'true'));
+  assert.equal(T.actions.toggleComposeSource(), true);
+  assert.equal(T.getComposerDraft().html, '<p>Hello <b>source</b></p>');
+  assert.equal(T.composerFields().html.includes('Hello <b>source</b>'), true);
+});
+
+test('separate send UI persists the flag, disables scheduling and keeps failed recipients on partial success', async () => {
+  const calls = [];
+  const T = loadPlugin(async (url, options = {}) => {
+    const href = String(url);
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
+    calls.push({ href, method: options.method || 'GET', body });
+    if (href.includes('/api/drafts/save')) return json({ ok: true, draft: { id: 'd1', accountId: 'a1', to: body.to || [], cc: [], bcc: [], subject: body.subject || '', text: body.text || '', html: body.html || '', attachments: [], separate: Boolean(body.separate) } });
+    if (href.includes('/api/drafts/send')) return json({ ok: true, partial: true, accepted: 1, sentRecipients: ['a@example.com'], failedRecipients: [{ email: 'fail@example.com', error: 'SMTP nope' }], draftId: 'd1' });
+    if (href.includes('/api/drafts')) return json({ ok: true, drafts: [] });
+    if (href.includes('/api/signature')) return json({ ok: true, signature: '' });
+    return json({ ok: true });
+  });
+  T.ui.set(() => baseState(T));
+  T.actions.openComposer({ to: 'a@example.com, fail@example.com', subject: 'Separate', text: 'Body', mode: 'text' });
+  assert.equal(T.actions.setSeparateSend(true), true);
+  assert.equal(T.getComposerDraft().separate, true);
+  let tree = T.Composer({ state: T.getState() });
+  assert.ok(find(tree, (node) => node.type === 'input' && String(node.props?.className || '').includes('compose-separate') && node.props.checked === true));
+  const schedule = find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('cfoot-schedule'));
+  assert.equal(schedule.props.disabled, true);
+  assert.equal(await T.actions.performComposerSchedule(new Date(Date.now() + 3600000).toISOString()), false);
+  assert.equal(T.getState().composeNotice.message, T.t('compose.separateNoSchedule'));
+  assert.equal(await T.actions.sendMessage(), false);
+  const state = T.getState();
+  assert.equal(state.composeOpen, true);
+  assert.equal(state.composeNotice.kind, 'error');
+  assert.match(state.composeNotice.message, /SMTP nope/);
+  assert.match(state.composeNotice.message, /fail@example\.com/);
+  assert.equal(T.getComposerDraft().to, 'fail@example.com');
+  assert.equal(T.getComposerDraft().separate, true);
+  assert.deepEqual(calls.find((call) => call.href.includes('/api/drafts/save')).body.to, ['a@example.com', 'fail@example.com']);
+  assert.equal(calls.find((call) => call.href.includes('/api/drafts/save')).body.separate, true);
+});
+
+test('AI pane shows lightweight guide buttons and fallback fills chatDraft without a backend summary model', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  T.ui.set(() => baseState(T));
+  const tree = T.MailAssistantPane({ state: T.getState(), renderSlot: null });
+  const guides = [];
+  walk(tree, (node) => { if (node.type === 'button' && String(node.props?.className || '').includes('assistant-guide')) guides.push(node); });
+  assert.deepEqual(JSON.parse(JSON.stringify(guides.map((node) => node.children.join('')))), JSON.parse(JSON.stringify(T.actions.CHAT_GUIDE_KEYS.map((key) => T.t(key)))));
+  assert.equal(guides.length, 3);
+  assert.equal(T.actions.applyChatGuide('chat.guideSummary'), false);
+  assert.equal(T.getState().chatDraft, T.t('chat.guideSummary'));
+});
