@@ -304,7 +304,7 @@ for (const needle of [
   "api('receive'",
   "void receiveMail('current')",
   "void receiveMail('all')",
-  'loadList({ reset: true, force: true })',
+  'loadList({ reset: true, force: true, keepItems: true })',
   "target.closest('.accountswitch, .picker, .receive-split')",
   'current.menus.receive',
   'domRefs.receiveToggle',
@@ -346,12 +346,76 @@ for (const needle of [
   'receive.partial',
   'receive.none',
   'receive.failed',
-  'loadList({ reset: true, force: true })',
+  'loadList({ reset: true, force: true, keepItems: true })',
 ]) {
   if (!receiveMailSource.includes(needle)) fail(`receiveMail must include ${needle}`);
 }
 for (const forbidden of ["api('status')", 'loadStatus(', 'switchFolder(', "api('accounts/select'"]) {
   if (receiveMailSource.includes(forbidden)) fail(`receiveMail must not include ${forbidden}`);
+}
+
+const loadListStart = client.indexOf('async function loadList');
+const loadListEnd = client.indexOf('\n    function maybeLoadMore', loadListStart);
+const loadListSource = client.slice(loadListStart, loadListEnd > loadListStart ? loadListEnd : undefined);
+if (loadListStart < 0 || !loadListSource) fail('lib/client.js must define loadList');
+for (const needle of [
+  'async function loadList({ reset = true, force = false, keepItems = false } = {})',
+  'const preserve = Boolean(keepItems && (state.items || []).length);',
+  'loading: !preserve',
+  'items: preserve ? state.items : []',
+  'total: preserve ? state.total : 0',
+  'hasMore: preserve ? state.hasMore : true',
+  'const before = reset ? 0 : state.items.length;',
+  'const items = reset ? (result.items || []) : current.items.concat(result.items || []);',
+  'const preserve = Boolean(reset && keepItems && (ui.getSnapshot().items || []).length);',
+  'if (preserve) {',
+  'listError: null, unconfiguredNotice: false })',
+]) {
+  if (!loadListSource.includes(needle)) fail(`loadList keepItems semantics are missing: ${needle}`);
+}
+const reloadMailboxStart = client.indexOf('async function reloadMailbox');
+const reloadMailboxEnd = client.indexOf('\n    function setListError', reloadMailboxStart);
+const reloadMailboxSource = client.slice(reloadMailboxStart, reloadMailboxEnd > reloadMailboxStart ? reloadMailboxEnd : undefined);
+if (reloadMailboxStart < 0 || !reloadMailboxSource) fail('lib/client.js must define reloadMailbox');
+for (const needle of [
+  'async function reloadMailbox({ force = false, keepItems = false } = {})',
+  'return await loadList({ force, keepItems });',
+]) {
+  if (!reloadMailboxSource.includes(needle)) fail(`reloadMailbox must forward keepItems: ${needle}`);
+}
+const refreshIfChangedStart = client.indexOf('async function refreshIfMailboxChanged');
+const refreshIfChangedEnd = client.indexOf('\n    function scheduleRefreshCheck', refreshIfChangedStart);
+const refreshIfChangedSource = client.slice(refreshIfChangedStart, refreshIfChangedEnd > refreshIfChangedStart ? refreshIfChangedEnd : undefined);
+if (refreshIfChangedStart < 0 || !refreshIfChangedSource) fail('lib/client.js must define refreshIfMailboxChanged');
+for (const needle of [
+  "status = await api('status')",
+  'Number(status.unreadCount) === Number(previous.unreadCount)',
+  'Number(status.totalCount) === Number(previous.totalCount)',
+  'applyAccountStatus(status);',
+  'await loadList({ reset: true, force: true, keepItems: true });',
+]) {
+  if (!refreshIfChangedSource.includes(needle)) fail(`refreshIfMailboxChanged silent refresh is missing: ${needle}`);
+}
+for (const forbidden of ['switchFolder(', "api('accounts/select'", 'setListError(']) {
+  if (refreshIfChangedSource.includes(forbidden)) fail(`refreshIfMailboxChanged must not include ${forbidden}`);
+}
+const bootStart = client.indexOf('async function boot()');
+const bootEnd = client.indexOf('\n    // ---- Navigation', bootStart);
+const bootSource = client.slice(bootStart, bootEnd > bootStart ? bootEnd : undefined);
+if (bootStart < 0 || !bootSource) fail('lib/client.js must define boot');
+if (!bootSource.includes('await Promise.all([reloadMailbox(), loadFolders()]);')) {
+  fail('boot must load folders in parallel with the first mailbox fetch: Promise.all([reloadMailbox(), loadFolders()])');
+}
+if (bootSource.includes('await reloadMailbox();')) fail('boot must not sequentially await reloadMailbox before loadFolders');
+const refreshMailboxStart = client.indexOf('async function refreshMailbox');
+const refreshMailboxEnd = client.indexOf('\n    async function loadFolders', refreshMailboxStart);
+const refreshMailboxSource = client.slice(refreshMailboxStart, refreshMailboxEnd > refreshMailboxStart ? refreshMailboxEnd : undefined);
+if (refreshMailboxStart < 0 || !refreshMailboxSource) fail('lib/client.js must define refreshMailbox');
+if (!refreshMailboxSource.includes('reloadMailbox({ force: true, keepItems: true })')) {
+  fail('refreshMailbox must keep existing list rows while refreshing: reloadMailbox({ force: true, keepItems: true })');
+}
+if (!client.includes('refreshCheckChain = refreshCheckChain.then(refreshIfMailboxChanged)')) {
+  fail('scheduleRefreshCheck must run refreshIfMailboxChanged');
 }
 
 const reactCss = read('public/mail-react.css');

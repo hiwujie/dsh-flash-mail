@@ -643,7 +643,7 @@ test('receive and folder-tag copy is in both dictionaries and the wiring/CSS kee
     "drafts: '\\\\drafts'",
     'function receiveMail',
     "api('receive'",
-    'loadList({ reset: true, force: true })',
+    'loadList({ reset: true, force: true, keepItems: true })',
     'receive-split',
     'receive-main',
     'receive-toggle',
@@ -695,4 +695,131 @@ test('receive and folder-tag copy is in both dictionaries and the wiring/CSS kee
     assert.ok(depth >= 0, 'CSS braces must stay balanced');
   }
   assert.equal(depth, 0, 'CSS braces must stay balanced');
+});
+
+test('silent mailbox refresh keeps the current list visible until fresh items arrive', async () => {
+  let resolveMessages;
+  const { fetch, calls } = createApiMock({
+    messages: () => new Promise((resolve) => {
+      resolveMessages = resolve;
+    }),
+  });
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  const { ui, actions } = T;
+  setMailState(ui, {
+    booted: true,
+    setup: { ...ui.getSnapshot().setup, open: false },
+    items: [{ id: 'old', subject: 'Old', isRead: true }],
+    total: 1,
+    hasMore: false,
+    loading: false,
+    status: { account: account('acc-1', 'me@example.com'), connected: true, unreadCount: 5, totalCount: 10 },
+  });
+
+  const refreshPromise = actions.loadList({ reset: true, force: true, keepItems: true });
+  await tick(5);
+  let state = ui.getSnapshot();
+  assert.deepEqual(state.items.map((item) => item.id), ['old']);
+  assert.equal(state.loading, false, 'the list must not show skeleton rows during a background refresh');
+  assert.equal(calls.find((call) => call.pathname.endsWith('/api/messages')).query.get('refresh'), '1');
+
+  resolveMessages(json({ ok: true, items: [{ id: 'new', subject: 'New', isRead: false }], total: 1 }));
+  assert.equal(await refreshPromise, true);
+  state = ui.getSnapshot();
+  assert.deepEqual(state.items.map((item) => item.id), ['new']);
+  assert.equal(state.loading, false);
+  assert.equal(state.loadingMore, false);
+});
+
+test('silent refresh failure keeps the previous list and does not show an error-only empty state', async () => {
+  const { fetch } = createApiMock({
+    messages: () => {
+      throw new Error('imap temporarily unavailable');
+    },
+  });
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  const { ui, actions } = T;
+  setMailState(ui, {
+    items: [{ id: 'old', subject: 'Old', isRead: true }],
+    total: 1,
+    hasMore: false,
+    loading: false,
+  });
+
+  assert.equal(await actions.loadList({ reset: true, force: true, keepItems: true }), false);
+  const state = ui.getSnapshot();
+  assert.deepEqual(state.items.map((item) => item.id), ['old']);
+  assert.equal(state.loading, false);
+  assert.equal(state.listError, null);
+});
+
+test('panel remount status check refreshes changed inbox in the background without clearing it', async () => {
+  let resolveMessages;
+  const { fetch, calls } = createApiMock({
+    status: () => json({
+      ok: true,
+      account: account('acc-1', 'me@example.com'),
+      connected: true,
+      unreadCount: 4,
+      totalCount: 11,
+      syncedAt: '2026-12-22T01:00:00.000Z',
+    }),
+    messages: () => new Promise((resolve) => {
+      resolveMessages = resolve;
+    }),
+  });
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  const { ui, actions } = T;
+  setMailState(ui, {
+    booted: true,
+    setup: { ...ui.getSnapshot().setup, open: false },
+    items: [
+      { id: 'old-1', subject: 'Old 1', isRead: true },
+      { id: 'old-2', subject: 'Old 2', isRead: true },
+    ],
+    total: 2,
+    hasMore: false,
+    loading: false,
+    status: { account: account('acc-1', 'me@example.com'), connected: true, unreadCount: 5, totalCount: 10 },
+    unread: 5,
+  });
+
+  actions.scheduleRefreshCheck();
+  await tick(20);
+  let state = ui.getSnapshot();
+  assert.deepEqual(state.items.map((item) => item.id), ['old-1', 'old-2']);
+  assert.equal(state.loading, false);
+  assert.equal(state.unread, 4);
+  const messageCall = calls.find((call) => call.pathname.endsWith('/api/messages'));
+  assert.ok(messageCall);
+  assert.equal(messageCall.query.get('folder'), 'inbox');
+  assert.equal(messageCall.query.get('refresh'), '1');
+
+  resolveMessages(json({ ok: true, items: [{ id: 'new-1', subject: 'New', isRead: false }], total: 1 }));
+  await tick(30);
+  state = ui.getSnapshot();
+  assert.deepEqual(state.items.map((item) => item.id), ['new-1']);
+  assert.equal(state.loading, false);
+});
+
+test('ordinary reset loads still show skeleton rows for folder/filter switches', async () => {
+  const { fetch } = createApiMock({
+    messages: () => new Promise(() => {}),
+  });
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  const { ui, actions } = T;
+  setMailState(ui, {
+    items: [{ id: 'old', subject: 'Old', isRead: true }],
+    total: 1,
+    loading: false,
+  });
+  void actions.loadList({ reset: true });
+  await tick(5);
+  const state = ui.getSnapshot();
+  assert.equal(state.items.length, 0);
+  assert.equal(state.loading, true);
 });
