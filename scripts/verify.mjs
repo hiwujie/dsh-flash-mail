@@ -294,6 +294,65 @@ if (!/accountbutton[\s\S]*account-add/.test(controlsSource)) {
 if (!client.includes('btn ai-toggle') || !client.includes("name: 'sparkles'")) {
   fail('lib/client.js must keep the accented AI toggle with its sparkles icon');
 }
+for (const needle of [
+  'receive-split',
+  'receive-main',
+  'receive-toggle',
+  'receive-menu',
+  'menus.receive',
+  'pending.receive',
+  "api('receive'",
+  "void receiveMail('current')",
+  "void receiveMail('all')",
+  'loadList({ reset: true, force: true })',
+  "target.closest('.accountswitch, .picker, .receive-split')",
+  'current.menus.receive',
+  'domRefs.receiveToggle',
+  'function builtinFolderLabel',
+  'BUILTIN_FOLDER_SPECIAL_USE',
+  'specialUse',
+  'customFolderListFrom',
+  'builtinLabels.has(name)',
+  'folder-tag',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing receive/folder-label wiring: ${needle}`);
+}
+for (const key of [
+  'folders.customTag',
+  'receive.button',
+  'receive.menu',
+  'receive.current',
+  'receive.all',
+  'receive.currentTitle',
+  'receive.currentDone',
+  'receive.allDone',
+  'receive.partial',
+  'receive.failed',
+  'receive.none',
+  'receive.busy',
+]) {
+  if (!client.includes(`'${key}'`)) fail(`lib/client.js must define the receive/folder-tag i18n key: ${key}`);
+}
+const receiveMailStart = client.indexOf('async function receiveMail');
+const receiveMailEnd = client.indexOf('\n    function refreshCurrentView', receiveMailStart);
+const receiveMailSource = client.slice(receiveMailStart, receiveMailEnd > receiveMailStart ? receiveMailEnd : undefined);
+if (receiveMailStart < 0 || !receiveMailSource) fail('lib/client.js must define receiveMail');
+for (const needle of [
+  'pending.receive',
+  "api('receive'",
+  'applyAccountStatus',
+  'receive.currentDone',
+  'receive.allDone',
+  'receive.partial',
+  'receive.none',
+  'receive.failed',
+  'loadList({ reset: true, force: true })',
+]) {
+  if (!receiveMailSource.includes(needle)) fail(`receiveMail must include ${needle}`);
+}
+for (const forbidden of ["api('status')", 'loadStatus(', 'switchFolder(', "api('accounts/select'"]) {
+  if (receiveMailSource.includes(forbidden)) fail(`receiveMail must not include ${forbidden}`);
+}
 
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
@@ -370,8 +429,20 @@ for (const token of [
   '.utility-tile',
   '.utility-icon',
   '.utility-label',
+  '.receive-split',
+  '.receive-main',
+  '.receive-toggle',
+  '.receive-menu',
+  '.receive-busy',
+  '.folder-tag',
 ]) {
   if (!reactCss.includes(token)) fail(`public/mail-react.css is missing DSH/UI token or selector: ${token}`);
+}
+if (!/\.dsh-flash-mail-root \.receive-menu\{[^}]*right:0/.test(reactCss)) {
+  fail('public/mail-react.css must right-align the receive menu under the split button');
+}
+if (!/\.dsh-flash-mail-root \.folder-tag\{[^}]*color:var\(--dsw-alias-label-tertiary\)[^}]*background:var\(--dsw-alias-bg-layer-2\)[^}]*border:1px solid var\(--dsw-alias-border-l2\)/.test(reactCss)) {
+  fail('public/mail-react.css must style the folder tag with muted Host tokens');
 }
 for (const [label, pattern] of [
   ['.readerbody', /\.dsh-flash-mail-root \.readerbody\{[^}]*font-size:14px/],
@@ -650,6 +721,39 @@ if (!api.includes("'/api/unread'") || !/url\.searchParams\.get\('refresh'\) === 
 }
 if (!/'unreadPollMinutes' in payload/.test(api) || !/patch\.unreadPollMinutes = payload\.unreadPollMinutes/.test(api)) {
   fail('lib/api.js must forward unreadPollMinutes through GET/POST /api/settings');
+}
+if (!api.includes("'/api/receive'") || !api.includes('service.receive({ scope })')) {
+  fail('lib/api.js must expose the /api/receive route through service.receive');
+}
+if (!/if \(route === '\/api\/receive'\) \{\s*ensureMethod\(method, \['POST'\]\);\s*const payload = await readBody\(request\);\s*const scope = payload\.scope === undefined \? 'current' : payload\.scope;\s*const result = await service\.receive\(\{ scope \}\);/s.test(api)) {
+  fail('POST /api/receive must default scope to current and validate methods before delegating');
+}
+if (!/\{ ok: true, scope: result\.scope, results: result\.results, checkedAt: result\.checkedAt \}/.test(api)) {
+  fail('/api/receive must return { ok: true, scope, results, checkedAt }');
+}
+const receiveStart = serviceSource.indexOf('const receiveAccount = async');
+const receiveEnd = serviceSource.indexOf('\n    // ---- folders', receiveStart);
+const receiveSource = serviceSource.slice(receiveStart, receiveEnd > receiveStart ? receiveEnd : undefined);
+for (const needle of [
+  "scope !== 'current' && scope !== 'all'",
+  'readUnreadWith(account, { force: true })',
+  'await invalidateListCache(account.id)',
+  'connected: true',
+  'connected: false',
+  'unreadCount',
+  'totalCount',
+  'syncedAt',
+  'checkedAt',
+  'scope, results',
+]) {
+  if (!receiveSource.includes(needle)) fail(`service.receive must include the manual receive contract: ${needle}`);
+}
+if (!receiveSource.includes('await readUnreadWith(account, { force: true })')
+  || receiveSource.indexOf('await readUnreadWith(account, { force: true })') > receiveSource.indexOf('await invalidateListCache(account.id)')) {
+  fail('service.receive must force fresh status before invalidating that account list cache');
+}
+if (!/async receive\(\{ scope = 'current' \} = \{\}\) \{\s*if \(scope !== 'current' && scope !== 'all'\)/s.test(serviceSource)) {
+  fail('service.receive must default to current and reject invalid scopes');
 }
 for (const needle of [
   'UNREAD_POLL_DEFAULT_MINUTES = 5',

@@ -7,6 +7,7 @@
 /* Modified 2026-12-22: calendar month view, day agenda and event editor. */
 /* Modified 2026-12-22: unread badge interval setting row. */
 /* Modified 2026-12-22: DSH semantic tokens, unified typography, connection dot and mail star controls. */
+/* Modified 2026-12-22: Receive split button/menu and custom-folder tag. */
 /*
  * Every rule is scoped under .dsh-flash-mail-root so nothing leaks into the
  * Host page. Colors and typography come from the Host's DSH semantic tokens
@@ -714,3 +715,18 @@
 .dsh-flash-mail-root .reader-star.on{color:var(--dsw-alias-state-warn-primary)}
 .dsh-flash-mail-root .row-star .spin, .dsh-flash-mail-root .reader-star .spin{width:13px;height:13px;border:1.5px solid var(--dsw-alias-border-l2);border-top-color:var(--dsw-alias-state-business-primary);border-radius:50%;animation:dsh-flash-mail-spin 1s linear infinite}
 .dsh-flash-mail-root .mailbody code, .dsh-flash-mail-root .mailbody pre{font-family:var(--dsw-font-mono);font-size:13px}
+
+/* Receive split button and custom folder tags */
+.dsh-flash-mail-root .receive-split{position:relative;display:flex;align-items:center;gap:4px;flex-shrink:0}
+.dsh-flash-mail-root .receive-main{min-width:0}
+.dsh-flash-mail-root .receive-main:disabled, .dsh-flash-mail-root .receive-toggle:disabled{opacity:.6;cursor:default}
+.dsh-flash-mail-root .receive-main .spin{width:14px;height:14px;border:1.5px solid color-mix(in srgb, var(--dsw-alias-label-on-color) 45%, transparent);border-top-color:var(--dsw-alias-label-on-color);border-radius:50%;animation:dsh-flash-mail-spin 1s linear infinite}
+.dsh-flash-mail-root .receive-toggle{width:30px;height:30px}
+.dsh-flash-mail-root .receive-toggle svg{width:14px;height:14px}
+.dsh-flash-mail-root .receive-toggle[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
+.dsh-flash-mail-root .receive-menu{top:calc(100% + 6px);right:0;left:auto;min-width:235px;max-width:min(300px,calc(100vw - 24px))}
+.dsh-flash-mail-root .receive-menu .menuitem:disabled{opacity:.55;cursor:default}
+.dsh-flash-mail-root .receive-menu .menuitem:disabled:hover{background:transparent}
+.dsh-flash-mail-root .receive-busy{display:flex;align-items:center;gap:6px;padding:6px 8px;font-size:11px;line-height:1.7;color:var(--dsw-alias-label-tertiary)}
+.dsh-flash-mail-root .receive-busy .spin{width:11px;height:11px;border:1.5px solid var(--dsw-alias-border-l2);border-top-color:var(--dsw-alias-state-business-primary);border-radius:50%;animation:dsh-flash-mail-spin 1s linear infinite}
+.dsh-flash-mail-root .folder-tag{margin-left:auto;flex-shrink:0;font-size:11px;line-height:1.5;padding:0 5px;border-radius:4px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);white-space:nowrap}

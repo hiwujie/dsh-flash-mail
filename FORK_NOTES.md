@@ -6,6 +6,7 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- 2026-12-22 手动收信与真实文件夹标签：新增受 `/api/` 登录态保护的 `POST /api/receive` 与 `service.receive`（`current`/`all`，逐个账号强制刷新收件箱状态、成功后失效该账号列表缓存、按账号隔离失败；不切换当前账号/文件夹，不改已读/发送/删除），面板邮件视图用收信分裂按钮替换刷新图标（主按钮收当前邮箱，菜单可收全部邮箱；非邮件视图保留刷新）；新增 `test/api-receive.test.mjs` 与 `test/client-receive.test.mjs`，当前 283 个测试通过且 `verify ok`。内置已发送/草稿/已删除显示服务器实际显示名，重名自定义文件夹追加 `folders.customTag` 标签；插件从不自动创建文件夹（只有显式「管理文件夹」会创建），预先存在的自定义文件夹与映射草稿文件夹可以并存，其来源无法仅从 IMAP 证明。文档/API 测试与 `scripts/verify.mjs` 同步更新，详见 `CHANGELOG.md` 的 Unreleased 小节。
 
 ## 当前包名与全部标识（2026-12-21 已改名）
 

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Martin
 // Modified 2026-12-21: helpers, dictionaries and sanitizer wiring for the React panel.
 // Modified 2026-12-22: DSH token/typography assertions and star/connection copy.
+// Modified 2026-12-22: receive/folder-tag dictionary extras.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -269,6 +270,7 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'folders.creating',
     'folders.custom',
     'folders.customEmpty',
+    'folders.customTag',
     'folders.delete',
     'folders.deleteBody',
     'folders.deleteFailed',
@@ -303,6 +305,17 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'reader.attachmentFallback',
     'reader.replyAll',
     'reader.unknownType',
+    'receive.all',
+    'receive.allDone',
+    'receive.busy',
+    'receive.button',
+    'receive.current',
+    'receive.currentDone',
+    'receive.currentTitle',
+    'receive.failed',
+    'receive.menu',
+    'receive.none',
+    'receive.partial',
     'scheduled.cancel',
     'scheduled.cancelBody',
     'scheduled.cancelBodyUnsent',
