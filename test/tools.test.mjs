@@ -12,6 +12,7 @@ import { DRAFT_LIMITS } from '../lib/drafts.js';
 import { apply } from '../lib/index.js';
 import { createMailService } from '../lib/service.js';
 import { buildMailTools, htmlToText, registerMailTools } from '../lib/tools.js';
+import { listApprovalAudit } from '../lib/approval-audit.js';
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-tools-'));
 process.env.FLASH_MAIL_HOME = home;
@@ -447,6 +448,8 @@ test('mail_send requires user approval and only sends on allowed-once', async ()
   assert.match(request.displayReason.en, /a@example\.com/);
   assert.match(request.displayReason.zh, /发送邮件/);
   assert.equal(mailCalls.sends.length, 1);
+  const approvalRows = await listApprovalAudit({ limit: 20 });
+  assert.ok(approvalRows.some((row) => row.toolName === 'mail_send' && row.allowed === true && row.outcome === 'allowed-once'));
   assert.equal(mailCalls.sends[0].payload.to[0], 'a@example.com');
   await assert.rejects(() => service.getDraft(draft.id), (error) => error.code === 'DRAFT_NOT_FOUND');
   assert.equal(isTextResult(tool.output.render({}, result)), true);

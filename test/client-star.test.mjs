@@ -712,12 +712,13 @@ test('mail folders stay in the scroll area and utility views live in the pinned 
   assert.equal(findTreeNode(dock, (node) => node.type === 'button' && hasClass(node, 'navitem')), null);
   assert.equal(findAllTreeNodes(scroll, (node) => node.type === 'button' && hasClass(node, 'utility-tile')).length, 0);
   const tiles = findAllTreeNodes(dock, (node) => node.type === 'button' && hasClass(node, 'utility-tile'));
-  assert.equal(tiles.length, 4);
+  assert.equal(tiles.length, 5);
   assert.deepEqual(tiles.map((tile) => tile.props.title), [
     dict['drafts.nav'],
     dict['scheduled.nav'],
     dict['calendar.nav'],
     dict['contacts.title'],
+    dict['audit.nav'],
   ]);
   for (const tile of tiles) {
     assert.ok(tile.children.some((child) => hasClass(child, 'utility-icon')));

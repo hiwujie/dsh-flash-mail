@@ -747,7 +747,7 @@ test('list quick actions fetch the full message without selecting or marking it 
   }));
 
   let tree = T.MessageRow({ item, selected: false, starredSupported: true, starBusy: false });
-  let buttons = findAllTreeNodes(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act'));
+  let buttons = findAllTreeNodes(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act') && !String(node.props?.className || '').includes('row-delete') && !String(node.props?.className || '').includes('row-restore'));
   assert.equal(buttons.length, 3);
   for (const key of ['message.quickReply', 'message.quickReplyAll', 'message.quickForward']) {
     const label = T.t(key, { subject: item.subject });
@@ -799,7 +799,7 @@ test('list quick actions fetch the full message without selecting or marking it 
   assert.equal(state.rowActionBusy.m1, 'reply-all');
   assert.equal(state.composePreparing.id, 'm1');
   const busyTree = T2.MessageRow({ item, selected: false, starredSupported: true, actionBusy: 'reply-all', preparing: true });
-  const busyButtons = findAllTreeNodes(busyTree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act'));
+  const busyButtons = findAllTreeNodes(busyTree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act') && !String(node.props?.className || '').includes('row-delete') && !String(node.props?.className || '').includes('row-restore'));
   assert.equal(busyButtons.length, 3);
   assert.equal(busyButtons.every((button) => button.props.disabled === true), true);
   assert.ok(findTreeNode(busyButtons[1], (node) => String(node.props?.className || '').includes('spin')));

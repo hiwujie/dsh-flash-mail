@@ -78,6 +78,8 @@ for (const file of [
   'lib/contacts.js',
   'lib/drafts.js',
   'lib/send-audit.js',
+  'lib/signatures.js',
+  'lib/approval-audit.js',
   'lib/calendar.js',
   'lib/ics.js',
   'lib/search.js',
@@ -404,8 +406,8 @@ const bootStart = client.indexOf('async function boot()');
 const bootEnd = client.indexOf('\n    // ---- Navigation', bootStart);
 const bootSource = client.slice(bootStart, bootEnd > bootStart ? bootEnd : undefined);
 if (bootStart < 0 || !bootSource) fail('lib/client.js must define boot');
-if (!bootSource.includes('await Promise.all([reloadMailbox(), loadFolders()]);')) {
-  fail('boot must load folders in parallel with the first mailbox fetch: Promise.all([reloadMailbox(), loadFolders()])');
+if (!bootSource.includes('await Promise.all([reloadMailbox(), loadFolders(), loadAccountSignature()]);')) {
+  fail('boot must load folders and the account signature in parallel with the first mailbox fetch: Promise.all([reloadMailbox(), loadFolders(), loadAccountSignature()])');
 }
 if (bootSource.includes('await reloadMailbox();')) fail('boot must not sequentially await reloadMailbox before loadFolders');
 const refreshMailboxStart = client.indexOf('async function refreshMailbox');
@@ -546,7 +548,7 @@ for (const needle of [
   ]) {
     if (!composerSource.includes(needle)) fail(`Composer is missing quick-compose markup/wiring: ${needle}`);
   }
-  if (composerSource.includes('closeComposer')) fail('Composer close entries must use the unified requestCloseComposer path');
+  if (/\bcloseComposer\s*\(/.test(composerSource)) fail('Composer close entries must use the unified requestCloseComposer path');
   if (!/if \(event\.key === 'Escape'\) \{[\s\S]*?composePicker && current\.composePicker\.open/.test(client)) {
     fail('Escape must close the contact picker before the composer');
   }
@@ -562,6 +564,116 @@ for (const needle of [
 }
 if (!exists('test/client-compose-quick.test.mjs')) {
   fail('missing test/client-compose-quick.test.mjs');
+}
+
+// P0/P1 mail management, signatures, remote-image blocking and audit view.
+const p01ImapSource = read('lib/imap.js');
+const p01EwsSource = read('lib/ews.js');
+const p01MailSource = read('lib/mail.js');
+const p01ServiceSource = read('lib/service.js');
+const p01ApiSource = read('lib/api.js');
+const p01ToolsSource = read('lib/tools.js');
+for (const needle of [
+  'export async function moveMessageWithClient',
+  'export async function deleteMessageWithClient',
+  'export async function emptyTrashWithClient',
+  'uidMap instanceof Map',
+  'unreadCount = Math.max(0, Number(counts?.unseen) || 0)',
+  'totalCount = Math.max(0, Number(counts?.messages) || 0)',
+  'keyByPath.set(path, key)',
+]) {
+  if (!p01ImapSource.includes(needle)) fail(`lib/imap.js is missing P0/P1 mail action wiring: ${needle}`);
+}
+for (const needle of ['MoveItem:', 'EmptyFolder:', 'async moveMessage(', 'async emptyTrash(', 'DeleteType="HardDelete"', 'DistinguishedFolderId Id="deleteditems"']) {
+  if (!p01EwsSource.includes(needle)) fail(`lib/ews.js is missing P0/P1 action support: ${needle}`);
+}
+for (const needle of ['export async function moveMessage', 'export async function emptyTrash']) {
+  if (!p01MailSource.includes(needle)) fail(`lib/mail.js is missing ${needle}`);
+}
+for (const needle of [
+  'async moveMessage({ account: selector = \'\', id, to } = {})',
+  'async emptyTrash({ account: selector = \'\' } = {})',
+  'async getSignature({ account: selector = \'\' } = {})',
+  'async saveSignature({ account: selector = \'\', text = \'\' } = {})',
+  'async listApprovalAudit({ limit } = {})',
+]) {
+  if (!p01ServiceSource.includes(needle)) fail(`lib/service.js is missing P0/P1 method: ${needle}`);
+}
+for (const route of ['/api/move', '/api/empty-trash', '/api/signature', '/api/approval-audit']) {
+  if (!p01ApiSource.includes(`'${route}'`)) fail(`lib/api.js is missing route ${route}`);
+}
+if (!p01ToolsSource.includes('recordApproval')) fail('lib/tools.js must record native tool approval outcomes in the metadata-only approval audit');
+for (const forbidden of ["name: 'mail_delete'", "name: 'mail_move'", "name: 'mail_trash'", "name: 'mail_empty_trash'"]) {
+  if (p01ToolsSource.includes(forbidden)) fail(`no new destructive Agent mail tool is allowed: ${forbidden}`);
+}
+for (const needle of [
+  'function selectedMessageIds',
+  'function toggleMessageSelection',
+  'function toggleSelectAllMessages',
+  'async function deleteMessagesByIds',
+  'async function markMessagesRead',
+  'function markAllMessagesRead',
+  'async function undoDelete',
+  'async function emptyTrash',
+  'function openMoveDialog',
+  'async function moveMessagesTo',
+  'function restoreMessages',
+  'function MoveDialog',
+  'function AuditView',
+  'async function loadAudit',
+  'function openAuditView',
+  'row-check',
+  'row-delete',
+  'row-restore',
+  'bulkbar',
+  'undo-bar',
+  'list-empty-trash',
+  'mark-all-read',
+  'function folderTreeRows',
+  'function toggleFolderExpanded',
+  'function moveTargetFolders',
+  'function isRemoteImageSource',
+  'function hasRemoteImageSources',
+  'data-dsh-remote-src',
+  'mailbody-remote-banner',
+  'function loadExternalImages',
+  'function loadAccountSignature',
+  'function saveSignatureSettings',
+  'function insertComposerSignature',
+  'compose-signature',
+  'composeReminder',
+  'function composerMentionsAttachmentWithoutFiles',
+  'function confirmComposerReminder',
+  'approval-audit?limit=200',
+  "api('signature')",
+  'empty-trash',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing P0/P1 wiring: ${needle}`);
+}
+if (!p01ApiSource.includes('const movedId =')) fail('lib/api.js must return the moved destination id from /api/delete for undo');
+for (const key of [
+  'list.selectAll',
+  'list.markRead',
+  'list.markUnread',
+  'list.moveTo',
+  'list.deletePermanent',
+  'folders.emptyTrash',
+  'dialog.emptyTrashTitle',
+  'dialog.deleteHardBatchTitle',
+  'message.delete',
+  'message.restore',
+  'move.title',
+  'compose.attachmentReminder',
+  'compose.insertSignature',
+  'settings.signatureLabel',
+  'audit.title',
+  'audit.approvalSection',
+  'reader.remoteImagesBlocked',
+]) {
+  if (!client.includes(`'${key}'`)) fail(`lib/client.js must define the P0/P1 i18n key: ${key}`);
+}
+for (const file of ['test/mail-actions.test.mjs', 'test/client-mail-p0-p1.test.mjs']) {
+  if (!exists(file)) fail(`missing ${file}`);
 }
 
 const reactCss = read('public/mail-react.css');
@@ -581,6 +693,24 @@ if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   if (invalid || depth !== 0) {
     fail('public/mail-react.css must have balanced braces so rules after @media blocks apply');
   }
+}
+for (const selector of [
+  '.row-check{',
+  '.row-delete',
+  '.row-restore',
+  '.bulkbar',
+  '.undo-bar',
+  '.list-empty-trash',
+  '.mark-all-read',
+  '.folder-tree-row{',
+  '.mailbody-remote-banner{',
+  '.compose-reminder{',
+  '.settings-signature-input{',
+  '.move-target{',
+  '.auditview{',
+  '.audit-row{',
+]) {
+  if (!reactCss.includes(selector)) fail(`public/mail-react.css is missing P0/P1 selector: ${selector}`);
 }
 {
   const tabletStart = reactCss.indexOf('@media(max-width:1180px){');
