@@ -14,14 +14,14 @@
 | npm 包名 / DSH 插件 id | `dsh-flash-mail` |
 | GitHub 仓库 | `https://github.com/hiwujie/dsh-flash-mail` |
 | 插件行 id 与 name（`cordis.patch.yml`） | `dsh-flash-mail` |
-| 客户端模块 id / 槽位 key / NS | `dsh-flash-mail` |
-| 路由前缀 | `/dsh-flash-mail`（面板 `/dsh-flash-mail/panel/`，API `/dsh-flash-mail/api/*`） |
-| 配置与缓存目录 | `~/.dsh-flash-mail`（`config.json`、`cache/`、`cache.key`） |
+| 客户端模块 id / slot key / NS | `dsh-flash-mail` |
+| 路由前缀 | `/dsh-flash-mail`（面板资源 `/dsh-flash-mail/panel/`，API `/dsh-flash-mail/api/*`） |
+| 配置、缓存与数据目录 | `~/.dsh-flash-mail`（`config.json`、`cache/`、`cache.key`、`data/`） |
 | CLI 命令名 / `bin` 键 | `dsh-flash-mail` |
 | 环境变量（用户设置） | `FLASH_MAIL_HOME`、`FLASH_MAIL_ENDPOINT`、`FLASH_MAIL_USERNAME`、`FLASH_MAIL_PASSWORD`、`FLASH_MAIL_DOMAIN`、`FLASH_MAIL_EMAIL`、`FLASH_MAIL_DISPLAY_NAME`、`FLASH_MAIL_INSECURE_TLS` |
 | 环境变量（宿主注册） | `DSH_FLASH_MAIL_CLI`、`DSH_FLASH_MAIL_CONFIG` |
-| 消息 source 标签 / iframe id | `dsh-flash-mail-host`、`dsh-flash-mail-panel` / `dsh-flash-mail-frame` |
-| 图标 SVG 内部 id / aria-label | `dsh-flash-mail` |
+| 面板界面 | React slot 面板（`main` key `dsh-flash-mail`，含内嵌原生对话子槽 `mail.agent.host` / `mail.agent.conversation`），样式表 `/dsh-flash-mail/panel/mail-react.css` |
+| 样式表元素 id / 图标 SVG 前缀 | `dsh-flash-mail-panel-css` / `dsh-flash-mail-icon-` |
 
 ### 与上游的关系
 
@@ -29,6 +29,12 @@
 - 上游的 `~/.dsh-exchange-mail` 配置目录不会被读取；如需复用已有账号，把其中的 `config.json` 复制到 `~/.dsh-flash-mail/config.json`（保持 0600 权限），或在面板里重新初始化。
 - 未改名的部分：provider 值（`exchange` 等）、EWS/IMAP 协议实现与功能逻辑。
 - 已改名的源文件顶部保留原始版权与修改日期说明。
+- 2026-12-21 后续开发：新增 `lib/service.js` 服务层、`lib/store.js` 本地 JSON 存储、`lib/contacts.js` 通讯录/设置、`lib/drafts.js` 本地草稿、`lib/send-audit.js` 外发邮件审计日志（`data/send-audit.json`，只含元数据，最新 5000 条）、`lib/scheduled.js` 定时队列、`lib/scheduler.js` 周期调度器（运行在宿主进程内，约每 15 秒检查，启动只做恢复、不会自动重发）、`lib/search.js` 结构化搜索、`lib/tools.js` 原生 Agent 工具与 `lib/agent-context.js` 会话选中项上下文；面板从 iframe 迁移为 React slot 组件（无构建），并新增基于宿主原生对话槽位的内嵌 AI 侧栏，旧的 `public/index.html` + `public/mail.js` 仅保留作静态 demo。`~/.dsh-flash-mail/data/` 存放草稿与草稿附件（`drafts.json`、`draft-attachments/<草稿ID>/<附件ID>`）、定时条目与附件快照（`scheduled.json`、`scheduled-attachments/<条目ID>/<附件ID>`）、发送审计日志（`send-audit.json`）、Agent 附件下载（`downloads/`）、通讯录（`contacts.json`）与设置（`settings.json`），后续阶段继续复用该目录。CLI 的 `send` 新增 `--bcc` 与可重复的 `--attach <文件>`；发信附件只支持 IMAP/SMTP，Exchange/EWS 会在发请求前拒绝。`package.json` 的 `dsh.client.inject` 增补了原生对话/会话/工作区等 Host 客户端包。P5a 又加入 IMAP 自定义文件夹与文件夹管理（`lib/imap.js` 的文件夹列表/校验/新建/重命名/清空/删除，`/api/folders*`，侧栏自定义文件夹与「管理文件夹」；INBOX/系统文件夹受保护，Exchange/EWS 返回 `MAIL_UNSUPPORTED`）。P6a 加入本地日历（`lib/calendar.js` + `lib/ics.js`，`data/calendar.json` 单份本地存储，月视图/编辑器、`.ics` 导入导出、UTC 重复展开与四个 `calendar_*` Agent 工具；不支持外部同步/时区感知重复/EXDATE 等）。未读角标轮询改为默认 5 分钟、可在「邮箱设置」通过 `settings.json` 的 `unreadPollMinutes` 配置 0–1440 分钟（0 关闭），隐藏时暂停、失败指数退避、无焦点强制刷新；轮询成功只更新角标而不重新加载列表，服务端未读缓存 TTL 跟随配置间隔。详见 `CHANGELOG.md` 的 Unreleased 小节。
+
+- 2026-12-22 UI 配色/字体/状态点与星标邮件：`public/mail-react.css` 改用宿主的 DSH 语义 token（`--dsw-alias-*`）、字体（`--dsw-font-family`/`--dsw-font-mono`）与 13/12/11/14/16 px 字号层级，移除自带配色、`data-theme`、`themeStore` 与主题监听；顶栏账号切换按钮最左侧新增连接状态圆点（已连接绿、已配置但断开/状态失败红、未配置/加载中/未知灰，带本地化无障碍标签）。旧的项目 Star 快捷入口/GitHub URL、底部账号状态卡、品牌副标题与通用 `openUrl` 对话框已移除。IMAP 新增 `\Flagged` 星标：`POST /api/star`、`GET /api/messages?filter=starred`/`folder=starred`、可选择的虚拟星标文件夹（排除垃圾邮件/已删除/Noselect/All/Flagged，草稿与自定义文件夹参与；按收件时间排序，跨文件夹重复不合并，大账号较慢）、`mail_search` 的 `folder`/`filter` `starred`（没有 `mail_star` 工具），以及面板的星标导航、列表行/阅读区星标按钮与乐观回滚；Exchange/EWS 保持冻结并返回 `MAIL_UNSUPPORTED`。详见 `CHANGELOG.md` 的 Unreleased 小节。
+- 2026-12-22 布局修复与底部工具区：修复 `public/mail-react.css` 中 `@media(max-width:1180px)` 缺失的闭合括号，恢复桌面宽度下账号按钮/头像/连接点、助手侧栏与星标控件样式；新增样式表括号平衡与平板媒体块闭合回归测试，`scripts/verify.mjs` 也检查括号与断点。阅读区底栏不再显示连接/协议状态 pill 与提示，只保留回复/回复全部/转发/删除。左侧栏分为顶部可滚动 `.folder-scroll`（收件箱/已发送/草稿/已删除/星标邮件、自定义文件夹、管理文件夹）和左下角固定 `.utility-dock`（工具标题 `folders.tools`、2×2 `.utility-grid`，本地草稿/定时发送/日历/通讯录四张 `.utility-tile` 卡片与当前项高亮）；这四个视图不再是文件夹 navitem。详见 `CHANGELOG.md` 的 Unreleased 小节。
+
+- 2026-12-22 顶栏加邮箱按钮与 AI 强调样式：账号区域改为 `.accountswitch` → `.account-controls`，账号标签右侧新增可见的 `.iconbtn.account-add` 加号按钮（`plus` 图标、`account.add` 的 title/aria-label，点击关闭菜单并调用 `showSetup({}, { mode: 'add' })`，打开与账号菜单「添加邮箱」相同的向导；账号区域最大宽度 268 px，1180 px 及以下 230 px）。顶栏 AI 开关默认就使用 `--dsw-alias-state-business-primary` 做文字/边框/浅色背景与图标强调，悬停和打开状态更强。对应模型/标签测试与 CSS 检查加入 `client-star` 与 `scripts/verify.mjs`。详见 `CHANGELOG.md` 的 Unreleased 小节。
 
 ### 再次改名
 

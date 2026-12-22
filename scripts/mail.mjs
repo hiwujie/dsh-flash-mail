@@ -1,16 +1,39 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
+// Modified 2026-12-21: mail operations go through the shared service layer.
+// Modified 2026-12-21: send accepts --bcc and repeatable --attach.
 
 // dsh-flash-mail CLI: read and send Exchange/EWS and IMAP/SMTP mail from a terminal.
 import { readFile, writeFile } from 'node:fs/promises';
+import { basename, extname } from 'node:path';
 import * as config from '../lib/config.js';
 import * as mail from '../lib/mail.js';
+import { createMailService } from '../lib/service.js';
 import { MailError } from '../lib/errors.js';
 import { CLI_LANGUAGES, cliError, cliText, cliUsage, detectLanguage } from '../lib/cli-i18n.js';
 
 const VERSION = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
 const active = { lang: detectLanguage(), json: false };
+// A CLI invocation is one-shot: bypass the caches so every command reads fresh mail.
+const service = createMailService({ cache: false });
+const ATTACHMENT_TYPES = {
+  '.txt': 'text/plain',
+  '.html': 'text/html',
+  '.htm': 'text/html',
+  '.csv': 'text/csv',
+  '.json': 'application/json',
+  '.pdf': 'application/pdf',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.zip': 'application/zip',
+  '.doc': 'application/msword',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.xls': 'application/vnd.ms-excel',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
 const BOOLEAN_OPTIONS = new Set([
   'help',
   'version',
@@ -49,7 +72,10 @@ function parseArgs(argv) {
     }
     const equals = token.indexOf('=');
     if (equals > 2) {
-      options[token.slice(2, equals)] = token.slice(equals + 1);
+      const name = token.slice(2, equals);
+      const value = token.slice(equals + 1);
+      if (name === 'attach') options.attach = [...(Array.isArray(options.attach) ? options.attach : []), value];
+      else options[name] = value;
       continue;
     }
     const name = token.slice(2);
@@ -59,9 +85,11 @@ function parseArgs(argv) {
     }
     const next = argv[index + 1];
     if (next === undefined || next.startsWith('--')) {
-      options[name] = true;
+      if (name === 'attach') options.attach = [...(Array.isArray(options.attach) ? options.attach : []), true];
+      else options[name] = true;
     } else {
-      options[name] = next;
+      if (name === 'attach') options.attach = [...(Array.isArray(options.attach) ? options.attach : []), next];
+      else options[name] = next;
       index += 1;
     }
   }
@@ -279,7 +307,7 @@ async function main() {
 
   if (command === 'status') {
     const account = await selectedAccount(options);
-    const folder = await mail.status(account);
+    const folder = await service.folderStatus({ account });
     const payload = { account: config.publicAccount(account, account.id), folder };
     if (active.json) printJson(payload);
     else console.log(cliText(lang, 'status.line', { email: account.email, folder: folder.displayName, total: folder.totalCount, unread: folder.unreadCount }));
@@ -288,7 +316,8 @@ async function main() {
 
   if (command === 'list') {
     const account = await selectedAccount(options);
-    const result = await mail.listMessages(account, {
+    const result = await service.listMessages({
+      account,
       folder: String(options.folder || 'inbox'),
       limit: integerOption(options.limit, 20, 1, 100),
       offset: integerOption(options.offset, 0, 0, 100000),
@@ -303,7 +332,7 @@ async function main() {
   if (command === 'read') {
     const id = requireOption(options.id, '--id');
     const account = await selectedAccount(options);
-    const message = await mail.getMessage(account, id, { inlineImages: Boolean(options.inline) });
+    const message = await service.getMessage({ account, id, inlineImages: Boolean(options.inline) });
     if (active.json) {
       printJson(message);
       return;
@@ -328,6 +357,8 @@ async function main() {
     const account = await selectedAccount(options);
     const to = addresses(options.to);
     if (!to.length) throw new MailError('MAIL_INVALID', '缺少 --to 收件人');
+    const cc = addresses(options.cc);
+    const bcc = addresses(options.bcc);
     const subject = String(options.subject || '');
     if (!subject) throw new MailError('MAIL_INVALID', '缺少 --subject 主题');
     let html = '';
@@ -338,8 +369,28 @@ async function main() {
     if (typeof options.text === 'string') text = options.text;
     if (options.stdin && !html) text = await readStdin();
     if (!html && !text) throw new MailError('MAIL_INVALID', '缺少正文：用 --text / --html / --html-file / --stdin');
-    const result = await mail.sendMessage(account, { to, cc: addresses(options.cc), subject, text, html });
-    if (active.json) printJson({ ok: true, to, cc: addresses(options.cc), subject, ...result });
+    const requested = options.attach === undefined ? [] : Array.isArray(options.attach) ? options.attach : [options.attach];
+    const attachments = [];
+    for (const item of requested) {
+      if (!item || item === true) throw new MailError('MAIL_INVALID', '缺少 --attach 文件');
+      const filename = basename(String(item));
+      attachments.push({
+        filename,
+        content: await readFile(String(item)),
+        contentType: ATTACHMENT_TYPES[extname(filename).toLowerCase()] || 'application/octet-stream',
+      });
+    }
+    const result = await service.sendMessage({
+      account,
+      to,
+      cc,
+      bcc,
+      subject,
+      text,
+      html,
+      ...(attachments.length ? { attachments } : {}),
+    });
+    if (active.json) printJson({ ok: true, to, cc, ...(bcc.length ? { bcc } : {}), subject, ...result });
     else console.log(cliText(lang, 'send.sent', { to: to.join(', '), subject, html: html ? cliText(lang, 'send.html') : '' }));
     return;
   }
@@ -349,7 +400,7 @@ async function main() {
     const attachment = requireOption(options.attachment, '--attachment');
     const out = requireOption(options.out, '--out');
     const account = await selectedAccount(options);
-    const file = await mail.getAttachment(account, item, attachment);
+    const file = await service.getAttachment({ account, item, attachment });
     await writeFile(out, file.content);
     if (active.json) printJson({ ok: true, path: out, bytes: file.content.length, contentType: file.contentType });
     else console.log(cliText(lang, 'download.saved', { bytes: file.content.length, path: out, type: file.contentType }));
@@ -359,7 +410,7 @@ async function main() {
   if (command === 'delete') {
     const id = requireOption(options.id, '--id');
     const account = await selectedAccount(options);
-    await mail.deleteMessage(account, id, { hard: Boolean(options.hard) });
+    await service.deleteMessage({ account, id, hard: Boolean(options.hard) });
     if (active.json) printJson({ ok: true, hard: Boolean(options.hard) });
     else console.log(cliText(lang, options.hard ? 'delete.hard' : 'delete.soft'));
     return;
@@ -368,7 +419,7 @@ async function main() {
   if (command === 'mark') {
     const id = requireOption(options.id, '--id');
     const account = await selectedAccount(options);
-    await mail.markRead(account, id, !options.unread);
+    await service.markRead({ account, id, read: !options.unread });
     if (active.json) printJson({ ok: true, unread: Boolean(options.unread) });
     else console.log(cliText(lang, options.unread ? 'mark.unread' : 'mark.read'));
     return;

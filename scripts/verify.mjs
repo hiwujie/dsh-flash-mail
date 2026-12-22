@@ -1,11 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
 // Modified 2026-12-21: accepts a scoped fork package name and fork repository URLs.
+// Modified 2026-12-21: requires the React slot panel and mail-react.css, drops the iframe check.
+// Modified 2026-12-21: P2 local drafts module presence check.
+// Modified 2026-12-22: P3 scheduled queue/scheduler presence and wiring checks.
+// Modified 2026-12-22: accepts optional children/inject on the keyed main-slot registration and checks P4b native chat slots when present.
+// Modified 2026-12-22: P4 search/tools/agent-context checks, required native chat slots and client inject list.
+// Modified 2026-12-22: send-audit module, route and service integration checks.
+// Modified 2026-12-22: P5a IMAP folder functions, folder routes/service methods and client folder manager checks.
+// Modified 2026-12-22: P6a calendar/ICS modules, API/service methods, calendar tools and client view checks.
+// Modified 2026-12-22: unread polling interval setting, server cache TTL, client scheduler and settings UI checks.
+// Modified 2026-12-22: DSH token/typography, connection status dot, removed UI chrome and IMAP star mail checks.
+// Modified 2026-12-22: folder-scroll/utility-dock navigation, reader footer cleanup and CSS brace regression checks.
 
 /**
- * Pre-publish consistency check: manifest, client registration, locales,
- * detail documents, panel dictionary, icon, screenshots and repository
- * hygiene. Node built-ins only, so it runs in CI and prepublishOnly.
+ * Pre-publish consistency check: manifest, client registration (React main
+ * slot + sidebar entry + native chat child slots), panel assets and stylesheet,
+ * locales (legacy panel dictionary and the React client's embedded copy),
+ * service/draft/scheduler/search/tool/context module presence and wiring,
+ * detail documents, icon, screenshots and repository hygiene. Node built-ins
+ * only, so it runs in CI and prepublishOnly.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,12 +71,49 @@ for (const [name, target] of Object.entries(manifest.bin ?? {})) {
   if (!exists(target)) fail(`bin["${name}"] points at missing ${target}`);
 }
 
+for (const file of [
+  'lib/service.js',
+  'lib/store.js',
+  'lib/contacts.js',
+  'lib/drafts.js',
+  'lib/send-audit.js',
+  'lib/calendar.js',
+  'lib/ics.js',
+  'lib/search.js',
+  'lib/scheduled.js',
+  'lib/scheduler.js',
+  'lib/tools.js',
+  'lib/agent-context.js',
+  'lib/client.js',
+  'public/mail-react.css',
+  'public/i18n.js',
+  'public/mail.js',
+  'public/index.html',
+]) {
+  if (!exists(file)) fail(`missing ${file}`);
+}
+
 if (manifest.dsh?.manifestVersion !== 1) fail('dsh.manifestVersion must be 1');
 if (!manifest.dsh?.displayName) fail('dsh.displayName is required');
 if (!manifest.dsh?.bundle?.patch) fail('dsh.bundle.patch is required');
 if (manifest.dsh?.client?.platform !== 'web') fail('dsh.client.platform must be web');
 if (!manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-locale')) fail('dsh.client.inject must include the locale service');
 if (!manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-slots')) fail('dsh.client.inject must include the UI slots service');
+for (const pkg of [
+  '@deepseek-ai/dsh-client-ui-sidebar',
+  '@deepseek-ai/dsh-client-ui-layout',
+  '@deepseek-ai/dsh-client-ui-workspace',
+  '@deepseek-ai/dsh-client-ui-theme',
+  '@deepseek-ai/dsh-client-file-upload',
+  '@deepseek-ai/dsh-client-ui-conversation',
+  '@deepseek-ai/dsh-client-ui-session',
+  '@deepseek-ai/dsh-api-session-controller',
+  '@deepseek-ai/dsh-api-workspace-controller',
+  '@deepseek-ai/dsh-api-workspace-files',
+  '@deepseek-ai/dsh-api-remotes',
+]) {
+  if (!manifest.dsh?.client?.inject?.includes(pkg)) fail(`dsh.client.inject must include ${pkg}`);
+}
 if (!manifest.engines?.dsh) fail('engines.dsh is required');
 if (manifest.dsh?.engines?.dsh !== manifest.engines?.dsh) fail('dsh.engines.dsh must equal engines.dsh');
 if (!manifest.engines?.node) fail('engines.node is required');
@@ -101,7 +152,591 @@ for (const file of ['README.md', 'README.zh-CN.md']) {
   }
 }
 if (!client.includes('ctx.locale')) fail('client.js must follow the Host locale service');
-if (!client.includes('/dsh-flash-mail/panel/')) fail('client.js must mount the panel under /dsh-flash-mail/panel/');
+if (!/locale\.register\(NS,\s*MESSAGES\)/.test(client)) {
+  fail('client.js must register its dictionaries with the Host locale service');
+}
+
+// The live UI is a React slot panel registered on the Host. The legacy iframe,
+// shell.bottom bridge and postMessage theme relay must not come back. The main
+// slot registration may carry optional `children`/`inject` for nested native
+// chat slots, so allow extra fields between `key: PANEL_ID` and the component.
+if (!/ctx\.slots\.register\(\{\s*name:\s*'main',\s*key:\s*PANEL_ID\b[\s\S]*?\},\s*MailPanel\)/.test(client)) {
+  fail('client.js must register MailPanel in the keyed main slot');
+}
+if (!/name:\s*'sidebar\.panellist'/.test(client)) fail('client.js must register the sidebar.panellist entry');
+if (!/label:\s*\(\)\s*=>\s*t\('sidebar\.label'\)/.test(client)) fail('the sidebar entry label must be localized through t()');
+
+// P4b: the native in-panel chat is part of the shipped panel. Keep its child
+// slots, session/conversation activation and host-side conversation rendering
+// wired through the official slot pattern.
+for (const slot of ['mail.agent.host', 'mail.agent.conversation']) {
+  if (!new RegExp(`['"]${slot.replace(/\./g, '\\.')}['"]`).test(client)) {
+    fail(`client.js must declare the ${slot} child slot for native chat`);
+  }
+}
+if (!/ctx\.inject\(\s*\[[^\]]*['"]sessions['"][^\]]*['"]uiSession['"][^\]]*['"]uiConversation['"]/.test(client)) {
+  fail('client.js must activate the native chat slots through sessions/uiSession/uiConversation');
+}
+if (!/children:\s*\{\s*['"]mail\.agent\.host['"]\s*:\s*\{\s*kind:\s*'single',\s*scope:\s*'root'/.test(client)) {
+  fail('the keyed main slot must declare mail.agent.host as a root-scoped single child slot');
+}
+if (!/['"]mail\.agent\.conversation['"]\s*:\s*\{\s*kind:\s*'single',\s*scope:\s*'session'/.test(client)) {
+  fail('mail.agent.host must declare mail.agent.conversation as a session-scoped single child slot');
+}
+if (!/['"]conversation\.content['"]/.test(client)) {
+  fail('client.js must render the Host conversation.content factory slot for the embedded conversation');
+}
+if (!/SessionProvider/.test(client)) {
+  fail('client.js must bind the retained session through the Host SessionProvider');
+}
+if (!client.includes("'/dsh-flash-mail/panel/mail-react.css'")) {
+  fail('client.js must load its stylesheet from /dsh-flash-mail/panel/mail-react.css');
+}
+if (/shell\.bottom|postMessage|['"]iframe['"]/.test(client)) {
+  fail('client.js must not use the legacy iframe / shell.bottom / postMessage bridge');
+}
+if (/window\.(?:alert|confirm|prompt)\b/.test(client)) fail('lib/client.js must not use native dialogs');
+if (/<select[\s>]|createElement\(\s*['"]select['"]|h\(\s*['"]select['"]/.test(client)) {
+  fail('lib/client.js must not use a native select');
+}
+for (const needle of [
+  'themeStore',
+  'data-theme',
+  'registerThemeWatch',
+  'detectHostTheme',
+  'GITHUB_URL',
+  'showStarDialog',
+  'accountLine',
+  'accountbox',
+  'protocolLabel',
+  'openUrl',
+  "t('star.",
+]) {
+  if (client.includes(needle)) fail(`lib/client.js must not contain removed theme/project UI reference: ${needle}`);
+}
+for (const key of ['folders.connected', 'folders.disconnected', 'folders.account', 'folders.protocol', 'folders.sync', 'folders.notConfigured']) {
+  if (client.includes(`t('${key}'`)) fail(`lib/client.js must not render the removed account status card key: ${key}`);
+}
+for (const needle of [
+  'function connectionStatus',
+  'connection-dot',
+  "role: 'img'",
+  'connection.connected',
+  'connection.disconnected',
+  'connection.unknown',
+  'connection.notConfigured',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing connection-status wiring: ${needle}`);
+}
+for (const needle of [
+  "const STARRED_FOLDER = 'starred'",
+  'function isStarredFolder',
+  'function setMessageStarred',
+  'star-folder',
+  'row-star',
+  'reader-star',
+  "api('star',",
+  'starred.failed',
+  'starred.added',
+  'starred.removed',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing star-mail UI/wiring: ${needle}`);
+}
+if (!/starredSupported = !isEwsAccount\(state\.account\)/.test(client) || !/if \(isEwsAccount\(state\.account\)\) return false;/.test(client)) {
+  fail('lib/client.js must hide star controls and skip /api/star for EWS accounts');
+}
+for (const needle of [
+  "'folder-scroll'",
+  "'utility-dock'",
+  "'utility-grid'",
+  'utility-tile',
+  "'utility-icon'",
+  "'utility-label'",
+  'const utilities = [',
+  "folders.tools",
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing folder/utility-dock navigation wiring: ${needle}`);
+}
+const utilitiesStart = client.indexOf('const utilities = [');
+const utilitiesEnd = client.indexOf('];', utilitiesStart);
+const utilitiesSource = client.slice(utilitiesStart, utilitiesEnd > utilitiesStart ? utilitiesEnd : undefined);
+for (const view of ['drafts', 'scheduled', 'calendar', 'contacts']) {
+  if (!utilitiesSource.includes(`view: '${view}'`)) {
+    fail(`the utility dock must include the ${view} view`);
+  }
+}
+const readerStart = client.indexOf('function Reader');
+const readerEnd = client.indexOf('\n    function ', readerStart + 10);
+const readerSource = client.slice(readerStart, readerEnd > readerStart ? readerEnd : undefined);
+if (readerStart < 0 || !readerSource.includes("className: 'readerfoot'")) {
+  fail('lib/client.js must render the reader footer');
+}
+for (const removed of ['reader.connected', 'reader.footer']) {
+  if (readerSource.includes(removed)) fail(`the reader footer must not render legacy status copy: ${removed}`);
+}
+const controlsStart = client.indexOf("className: 'account-controls'");
+const addButtonStart = client.indexOf('iconbtn account-add', controlsStart);
+const controlsEnd = client.indexOf('state.menus.account', addButtonStart > controlsStart ? addButtonStart + 1 : controlsStart + 1);
+const controlsSource = client.slice(controlsStart, controlsEnd > controlsStart ? controlsEnd : undefined);
+for (const needle of [
+  'accountbutton',
+  'iconbtn account-add',
+  "t('account.add')",
+  "name: 'plus'",
+  'closeMenus()',
+  "showSetup({}, { mode: 'add' })",
+]) {
+  if (!controlsSource.includes(needle)) fail(`the account controls must include the add-mailbox button wiring: ${needle}`);
+}
+if (!/accountbutton[\s\S]*account-add/.test(controlsSource)) {
+  fail('the account-add button must sit directly after the account switch button');
+}
+if (!client.includes('btn ai-toggle') || !client.includes("name: 'sparkles'")) {
+  fail('lib/client.js must keep the accented AI toggle with its sparkles icon');
+}
+
+const reactCss = read('public/mail-react.css');
+if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
+  fail('public/mail-react.css must start with the AGPL SPDX header');
+}
+{
+  let depth = 0;
+  let invalid = false;
+  for (const ch of reactCss) {
+    if (ch === '{') depth += 1;
+    else if (ch === '}') {
+      depth -= 1;
+      if (depth < 0) invalid = true;
+    }
+  }
+  if (invalid || depth !== 0) {
+    fail('public/mail-react.css must have balanced braces so rules after @media blocks apply');
+  }
+}
+{
+  const tabletStart = reactCss.indexOf('@media(max-width:1180px){');
+  const smallStart = reactCss.indexOf('@media(max-width:1024px){', tabletStart + 1);
+  const tabletBlock = tabletStart >= 0 && smallStart > tabletStart ? reactCss.slice(tabletStart, smallStart) : '';
+  if (!/\.workspace\{grid-template-columns:168px 300px minmax\(0,1fr\)\}\}\s*$/.test(tabletBlock)) {
+    fail('public/mail-react.css must close the @media(max-width:1180px) tablet block before the next breakpoint');
+  }
+  if (!reactCss.includes('.dsh-flash-mail-root .assistant-pane{flex:0 0 380px')) {
+    fail('public/mail-react.css must define the desktop assistant pane column');
+  }
+  if (!reactCss.includes('.mail-shell.chat-open>.app{display:none}')) {
+    fail('public/mail-react.css must hide the app column when the assistant pane is open at narrow widths');
+  }
+}
+if (!reactCss.includes('.dsh-flash-mail-root')) {
+  fail('public/mail-react.css must scope its rules under .dsh-flash-mail-root');
+}
+if (/position\s*:\s*fixed/i.test(reactCss)) fail('public/mail-react.css must not use fixed positioning');
+if (/\[data-theme/.test(reactCss) || reactCss.includes(':root')) {
+  fail('public/mail-react.css must not use a custom data-theme override or :root');
+}
+if (/--(?:bg|surface|subtle|hover|ink|secondary|muted|line|blue|blue-soft|blue-line|green|green-soft|amber|amber-soft|red|red-soft|shadow|scrim|sel|primary-ink):/.test(reactCss)) {
+  fail('public/mail-react.css must not define a custom palette; use DSH semantic tokens');
+}
+if (/#[0-9a-fA-F]{3,8}\b/.test(reactCss)) fail('public/mail-react.css must not hardcode hex colors');
+if (/PingFang|Microsoft YaHei|ui-monospace|SFMono/.test(reactCss)) {
+  fail('public/mail-react.css must use the Host font tokens, not hardcoded font families');
+}
+if (/font-size:(?:9|10|15|17|18)px/.test(reactCss)) {
+  fail('public/mail-react.css must stay on the 13/12/11/14/16 px type scale');
+}
+if (!/\.dsh-flash-mail-root\{[^}]*font-family:var\(--dsw-font-family\)/.test(reactCss)) {
+  fail('public/mail-react.css must set the panel font from --dsw-font-family');
+}
+if (!reactCss.includes('font-family:var(--dsw-font-mono)')) {
+  fail('public/mail-react.css must use --dsw-font-mono for monospace');
+}
+for (const token of [
+  'var(--dsw-alias-bg-base)',
+  'var(--dsw-alias-bg-layer-1)',
+  'var(--dsw-alias-label-primary)',
+  'var(--dsw-alias-state-business-primary)',
+  'var(--dsw-alias-state-success-primary)',
+  'var(--dsw-alias-state-error-primary)',
+  'var(--dsw-alias-state-warn-primary)',
+  'color-mix(in srgb, var(--dsw-alias-',
+  '.connection-dot.connected',
+  '.connection-dot.disconnected',
+  '.connection-dot.unknown',
+  '.row-star',
+  '.reader-star',
+  '.folder-scroll',
+  '.utility-dock',
+  '.utility-grid',
+  '.utility-tile',
+  '.utility-icon',
+  '.utility-label',
+]) {
+  if (!reactCss.includes(token)) fail(`public/mail-react.css is missing DSH/UI token or selector: ${token}`);
+}
+for (const [label, pattern] of [
+  ['.readerbody', /\.dsh-flash-mail-root \.readerbody\{[^}]*font-size:14px/],
+  ['.btn', /\.dsh-flash-mail-root \.btn\{[^}]*font-size:13px/],
+  ['.brand h1', /\.dsh-flash-mail-root \.brand h1\{font-size:16px/],
+  ['.small', /\.dsh-flash-mail-root \.small\{font-size:11px/],
+]) {
+  if (!pattern.test(reactCss)) fail(`public/mail-react.css is missing the ${label} typography rule`);
+}
+if (!reactCss.includes('font-size:12px')) fail('public/mail-react.css is missing the 12px type scale');
+if (!/\.connection-dot\{[^}]*pointer-events:none/.test(reactCss)) {
+  fail('the connection dot must not intercept pointer events');
+}
+if (!/\.accountswitch\{[^}]*max-width:268px/.test(reactCss) || !/\.accountswitch\{max-width:230px\}/.test(reactCss)) {
+  fail('public/mail-react.css must cap the account area at 268px (230px at 1180px)');
+}
+if (!/\.account-controls\{[^}]*display:flex/.test(reactCss)) {
+  fail('public/mail-react.css must lay out the account controls in a flex row');
+}
+if (!/\.account-add\{[^}]*width:34px[^}]*border:1px solid var\(--dsw-alias-border-l2\)/.test(reactCss)) {
+  fail('public/mail-react.css must style the account-add button as a 34px bordered button');
+}
+if (!/\.btn\.ai-toggle\{[^}]*color:var\(--dsw-alias-state-business-primary\)/.test(reactCss)) {
+  fail('public/mail-react.css must accent the AI toggle text with the business-state token');
+}
+if (!/\.btn\.ai-toggle svg\{[^}]*color:var\(--dsw-alias-state-business-primary\)/.test(reactCss)) {
+  fail('public/mail-react.css must accent the AI toggle icon with the business-state token');
+}
+if (!/\.btn\.ai-toggle:hover\{[^}]*state-business-primary/.test(reactCss) || !/\.btn\.ai-toggle\.on\{[^}]*state-business-primary/.test(reactCss)) {
+  fail('public/mail-react.css must strengthen the AI toggle accent on hover and open states');
+}
+for (const forbidden of ['.accountbox', '.iconbtn.star svg', '.brand p']) {
+  if (reactCss.includes(forbidden)) fail(`public/mail-react.css must not style removed UI: ${forbidden}`);
+}
+for (const line of reactCss.split('\n')) {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith('/*') || trimmed.startsWith('@') || trimmed === '}') continue;
+  if (trimmed.includes('{') && !trimmed.startsWith('.dsh-flash-mail-root')) {
+    fail(`public/mail-react.css contains an unscoped rule: ${trimmed.slice(0, 80)}`);
+  }
+}
+
+const api = read('lib/api.js');
+if (!/from '\.\/service\.js'/.test(api)) fail('lib/api.js must delegate mailbox work to lib/service.js');
+if (!/createMailService\(/.test(api)) fail('lib/api.js must create the shared mail service');
+if (!/'mail-react\.css'\s*:\s*\{/.test(api)) fail('lib/api.js must serve public/mail-react.css at /panel/mail-react.css');
+
+// P3 scheduled sends: keep the queue, scheduler, routes and shared-service wiring in place.
+const serviceSource = read('lib/service.js');
+for (const method of ['listScheduled', 'scheduleDraft', 'cancelScheduled', 'rescheduleScheduled', 'recoverScheduled', 'processScheduledDue']) {
+  if (!new RegExp(`\\b${method}\\s*\\(`).test(serviceSource)) fail(`lib/service.js must define ${method}()`);
+}
+for (const route of ['/api/scheduled', '/api/scheduled/schedule', '/api/scheduled/cancel', '/api/scheduled/reschedule']) {
+  if (!api.includes(`'${route}'`)) fail(`lib/api.js must register ${route}`);
+}
+const schedulerSource = read('lib/scheduler.js');
+if (!/intervalMs\s*=\s*15000/.test(schedulerSource)) fail('lib/scheduler.js must default to a ~15 second interval');
+const hostIndex = read('lib/index.js');
+if (!/createMailScheduler\(/.test(hostIndex)) fail('lib/index.js must create the scheduled-send scheduler');
+if (!/scheduler\.start\(/.test(hostIndex) || !/scheduler\.stop\(/.test(hostIndex)) {
+  fail('lib/index.js must start and stop the scheduler in an effect');
+}
+if (!/createApiHandler\(\{[^}]*\bservice\b/.test(hostIndex)) {
+  fail('lib/index.js must share one mail service between routes and the scheduler');
+}
+
+// P4 structured search: service normalization, API query params and cache key.
+const searchSource = read('lib/search.js');
+if (!/export function normalizeSearchFilters\(/.test(searchSource)) {
+  fail('lib/search.js must export normalizeSearchFilters()');
+}
+if (!/normalizeSearchFilters\(/.test(serviceSource)) {
+  fail('lib/service.js must normalize structured search filters');
+}
+for (const param of ['from', 'subject', 'body', 'since', 'until']) {
+  if (!api.includes(`url.searchParams.get('${param}')`)) {
+    fail(`lib/api.js must forward the ${param} search filter`);
+  }
+  if (!serviceSource.includes(`options.${param}`)) {
+    fail(`lib/service.js list cache key must include the ${param} search filter`);
+  }
+}
+
+// P4 native Agent tools, approval boundary, shared context and registration.
+const toolsSource = read('lib/tools.js');
+for (const toolName of [
+  'mail_accounts',
+  'mail_search',
+  'mail_read',
+  'mail_attachment',
+  'mail_contacts',
+  'mail_draft',
+  'mail_send',
+  'mail_schedule',
+  'mail_current',
+]) {
+  if (!new RegExp(`name:\\s*['"]${toolName}['"]`).test(toolsSource)) {
+    fail(`lib/tools.js must define the ${toolName} tool`);
+  }
+}
+if (!/approval\.request\(/.test(toolsSource)) fail('lib/tools.js must request Host approval before write tools');
+if (!/['"]allowed-once['"]/.test(toolsSource)) fail('lib/tools.js must only act on an allowed-once approval outcome');
+if (!/approval-unavailable/.test(toolsSource)) fail('lib/tools.js must fail closed when approval is unavailable');
+if (!/ctx\.tools\.register\(/.test(toolsSource)) fail('lib/tools.js must register tools through ctx.tools.register');
+if (!api.includes("'/api/agent-context'")) fail('lib/api.js must register /api/agent-context');
+if (!/agentContext\.update\(/.test(api)) fail('lib/api.js must store the panel selection in the shared agent context');
+if (!/createAgentContext\(/.test(hostIndex)) fail('lib/index.js must create one shared agent context');
+if (!/createApiHandler\(\{[^}]*\bagentContext\b/.test(hostIndex)) {
+  fail('lib/index.js must share the agent context with the HTTP layer');
+}
+if (!/registerMailTools\(/.test(hostIndex)) fail('lib/index.js must register the native mail tools');
+if (!/ctx\.inject\(\s*\[\s*['"]tools['"]\s*,\s*['"]approval['"]\s*\]/.test(hostIndex)) {
+  fail('lib/index.js must register native tools only through ctx.inject([tools, approval])');
+}
+
+// Send audit: a metadata-only row is begun before the transport and finished once for
+// each outgoing path; the read route stays behind the /api/ auth policy.
+const auditSource = read('lib/send-audit.js');
+for (const symbol of ['beginSend', 'finishSend', 'listSendAudit', 'getSendAudit']) {
+  if (!new RegExp(`export (?:async )?function ${symbol}\\s*\\(`).test(auditSource)) {
+    fail(`lib/send-audit.js must export ${symbol}()`);
+  }
+}
+if (!/MAX_SEND_AUDIT_ENTRIES\s*=\s*5000/.test(auditSource)) fail('lib/send-audit.js must cap the log at 5,000 entries');
+if (!/status:\s*'sending'/.test(auditSource)) fail('lib/send-audit.js must persist new rows as sending');
+if (!api.includes("'/api/send-audit'")) fail('lib/api.js must register GET /api/send-audit');
+if (!/service\.listSendAudit\(/.test(api)) fail('lib/api.js must read the audit through service.listSendAudit()');
+if (!/\blistSendAudit\s*\(/.test(serviceSource)) fail('lib/service.js must expose listSendAudit()');
+if (!/\bauditBegin\s*\(/.test(serviceSource) || !/\bauditFinish\s*\(/.test(serviceSource)) {
+  fail('lib/service.js must wrap sends with auditBegin/auditFinish');
+}
+for (const source of ['direct', 'draft', 'scheduled']) {
+  if (!serviceSource.includes(`source: '${source}'`)) fail(`lib/service.js must record audit source '${source}'`);
+}
+if ((serviceSource.match(/await auditBegin\(/g) || []).length !== 3) {
+  fail('lib/service.js must begin exactly one audit row in each outgoing path (direct, draft, scheduled)');
+}
+
+// P5a custom folders and IMAP folder management.
+const imapSource = read('lib/imap.js');
+for (const symbol of [
+  'listFolders',
+  'createFolder',
+  'renameFolder',
+  'deleteFolder',
+  'emptyFolder',
+  'buildFolderList',
+  'validateFolderName',
+  'validateFolderPath',
+  'folderLock',
+  'resolveFolderPath',
+]) {
+  if (!new RegExp(`export (?:async )?function ${symbol}\\s*\\(`).test(imapSource)) {
+    fail(`lib/imap.js must export ${symbol}()`);
+  }
+}
+for (const method of ['listFolders', 'createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
+  if (!new RegExp(`\\basync ${method}\\s*\\(`).test(serviceSource)) {
+    fail(`lib/service.js must define ${method}()`);
+  }
+}
+for (const route of ['/api/folders', '/api/folders/create', '/api/folders/rename', '/api/folders/delete', '/api/folders/empty']) {
+  if (!api.includes(`'${route}'`)) fail(`lib/api.js must register ${route}`);
+}
+if (!/rawFolder\s*=\s*url\.searchParams\.get\('folder'\)/.test(api)) {
+  fail('lib/api.js must accept a custom folder path on GET /api/messages');
+}
+const ewsSource = read('lib/ews.js');
+if (!/folderUnsupported\(\)/.test(ewsSource) || !/MAIL_UNSUPPORTED/.test(ewsSource)) {
+  fail('lib/ews.js must reject folder management with MAIL_UNSUPPORTED');
+}
+for (const needle of [
+  'function FolderManager',
+  'function loadFolders',
+  'function createFolder',
+  'function renameFolder',
+  'function deleteFolder',
+  'function emptyFolder',
+  'folders: createFoldersState()',
+  "api('folders')",
+  "api('folders/create'",
+  "api('folders/rename'",
+  "api('folders/delete'",
+  "api('folders/empty'",
+  'switchFolder(path)',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing folder manager wiring: ${needle}`);
+}
+
+// P6a local calendar: calendar/ICS modules, service methods, routes, tools and client view.
+for (const symbol of [
+  'listCalendarEvents',
+  'getCalendarEvent',
+  'saveCalendarEvent',
+  'deleteCalendarEvent',
+  'importCalendarIcs',
+  'exportCalendarIcs',
+]) {
+  if (!new RegExp(`\\basync ${symbol}\\s*\\(`).test(serviceSource)) {
+    fail(`lib/service.js must define ${symbol}()`);
+  }
+}
+for (const route of [
+  '/api/calendar/events',
+  '/api/calendar/event',
+  '/api/calendar/save',
+  '/api/calendar/delete',
+  '/api/calendar/import',
+  '/api/calendar/export',
+]) {
+  if (!api.includes(`'${route}'`)) fail(`lib/api.js must register ${route}`);
+}
+for (const toolName of ['calendar_list', 'calendar_get', 'calendar_save', 'calendar_delete']) {
+  if (!new RegExp(`name:\\s*['"]${toolName}['"]`).test(toolsSource)) {
+    fail(`lib/tools.js must define the ${toolName} tool`);
+  }
+}
+for (const needle of [
+  'function CalendarView',
+  'function CalendarEditor',
+  'function calendarMonthGrid',
+  'function openCalendarView',
+  'function loadCalendar',
+  "api('calendar/save'",
+  "api('calendar/delete'",
+  "api('calendar/import'",
+  "api('calendar/export')",
+  "accept: '.ics,text/calendar'",
+  'new Blob(',
+  'URL.createObjectURL(',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing calendar wiring: ${needle}`);
+}
+const calendarSource = read('lib/calendar.js');
+const icsSource = read('lib/ics.js');
+for (const symbol of ['saveEvent', 'getEvent', 'deleteEvent', 'queryEvents', 'importIcs', 'exportIcs']) {
+  if (!new RegExp(`export (?:async )?function ${symbol}\\s*\\(`).test(calendarSource)) {
+    fail(`lib/calendar.js must export ${symbol}()`);
+  }
+}
+for (const symbol of ['parseIcs', 'serializeIcs', 'unfoldIcsLines']) {
+  if (!new RegExp(`export function ${symbol}\\s*\\(`).test(icsSource)) {
+    fail(`lib/ics.js must export ${symbol}()`);
+  }
+}
+if (!/MAX_EVENTS\s*=\s*5000/.test(calendarSource)) fail('lib/calendar.js must cap the store at 5,000 events');
+if (!/MAX_ICS_BYTES\s*=\s*5\s*\*\s*1024\s*\*\s*1024/.test(calendarSource)) {
+  fail('lib/calendar.js must cap .ics imports at 5 MiB');
+}
+if (!/MAX_IMPORT_EVENTS\s*=\s*2000/.test(calendarSource)) fail('lib/calendar.js must cap imports at 2,000 VEVENTs');
+if (!/CALENDAR_NOT_FOUND/.test(calendarSource)) fail('lib/calendar.js must report CALENDAR_NOT_FOUND for unknown events');
+if (/from\s+['"]node:(?:https?|http|net|tls)['"]/.test(icsSource) || /\bfetch\s*\(/.test(icsSource)) {
+  fail('lib/ics.js must not perform network access');
+}
+
+// Unread badge polling/settings (scheme A): schema, server cache TTL, API forwarding,
+// the quiet client scheduler and the interval row in the settings dialog.
+const contactsSource = read('lib/contacts.js');
+for (const needle of [
+  'UNREAD_POLL_DEFAULT_MINUTES = 5',
+  'UNREAD_POLL_MAX_MINUTES = 1440',
+  'UNREAD_CACHE_BASE_TTL_MS = 45 * 1000',
+  'UNREAD_CACHE_LEAD_MS = 5 * 1000',
+  'UNREAD_CACHE_MAX_TTL_MS = 24 * 60 * 60 * 1000',
+  'export function normalizeUnreadPollMinutes',
+  'export function unreadCacheTtlMs',
+  'unreadPollMinutes',
+]) {
+  if (!contactsSource.includes(needle)) fail(`lib/contacts.js is missing unread settings support: ${needle}`);
+}
+if (!/unreadCacheTtlMs\(/.test(serviceSource) || !/getStoredSettings\(\)\)\.unreadPollMinutes/.test(serviceSource)) {
+  fail('lib/service.js must derive the unread cache TTL from settings.unreadPollMinutes');
+}
+if (!api.includes("'/api/unread'") || !/url\.searchParams\.get\('refresh'\) === '1'/.test(api)) {
+  fail('lib/api.js must keep the /api/unread route with its refresh=1 force switch');
+}
+if (!/'unreadPollMinutes' in payload/.test(api) || !/patch\.unreadPollMinutes = payload\.unreadPollMinutes/.test(api)) {
+  fail('lib/api.js must forward unreadPollMinutes through GET/POST /api/settings');
+}
+for (const needle of [
+  'UNREAD_POLL_DEFAULT_MINUTES = 5',
+  'UNREAD_POLL_MAX_MINUTES = 1440',
+  'UNREAD_POLL_BACKOFF_MAX_MS = 30 * 60 * 1000',
+  'function unreadPollDelayMs',
+  'function unreadPollInputProblem',
+  'function loadUnreadPollSettings',
+  'const unreadPollStore = createValueStore(UNREAD_POLL_DEFAULT_MINUTES)',
+  'settings.unreadPollLabel',
+  'settings.unreadPollHint',
+  'settings.unreadPollSave',
+  'settings.unreadPollInvalid',
+  "api('settings', { method: 'POST', body: JSON.stringify({ unreadPollMinutes: minutes }) })",
+  "type: 'number'",
+  'max: UNREAD_POLL_MAX_MINUTES',
+  'step: 1',
+  'unreadPollInputProblem(state.unreadPollInput)',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing unread polling/settings wiring: ${needle}`);
+}
+const mailIconStart = client.indexOf('function MailIcon');
+const mailIconEnd = client.indexOf('\n    function ', mailIconStart + 10);
+const mailIconSection = client.slice(mailIconStart, mailIconEnd > mailIconStart ? mailIconEnd : undefined);
+if (mailIconStart < 0 || !mailIconSection) fail('lib/client.js must define the MailIcon badge component');
+for (const needle of [
+  'loadUnreadPollSettings',
+  'unreadPollStore.subscribe',
+  'visibilitychange',
+  'unreadPollDelayMs',
+  'setTimeout(',
+  'badgeStore.set(normalized)',
+]) {
+  if (!mailIconSection.includes(needle)) fail(`the unread badge scheduler must include ${needle}`);
+}
+for (const forbidden of [
+  'scheduleRefreshCheck',
+  'setInterval',
+  "'refresh'",
+  'refresh=1',
+  "addEventListener('focus'",
+  'window.addEventListener',
+]) {
+  if (mailIconSection.includes(forbidden)) {
+    fail(`the unread badge scheduler must not include ${forbidden}`);
+  }
+}
+
+// Star mail (IMAP-only): \\Flagged summaries/mutations, the virtual Starred aggregate,
+// API/filter/folder forwarding, mail_search support, EWS frozen behavior and client UI.
+const mailSource = read('lib/mail.js');
+for (const symbol of [
+  'isSelectableStarredMailbox',
+  'listStarredWithClient',
+  'listStarredMessages',
+  'setStarredWithClient',
+  'setStarred',
+  'starMessage',
+]) {
+  if (!new RegExp(`export (?:async )?function ${symbol}\\s*\\(`).test(imapSource)) {
+    fail(`lib/imap.js must export ${symbol}()`);
+  }
+}
+if (!/isStarred:\s*hasFlag/.test(imapSource) || !/'\\\\Flagged'/.test(imapSource)) {
+  fail('lib/imap.js must expose isStarred from the \\Flagged flag');
+}
+if (!/filter === 'starred'/.test(imapSource) || !/criteria\.flagged = true/.test(imapSource)) {
+  fail('lib/imap.js must implement filter=starred as a flagged search');
+}
+if (!/isSelectableStarredMailbox/.test(imapSource) || !/STARRED_EXCLUDED_SPECIAL/.test(imapSource) || !/STARRED_EXCLUDED_NAMES/.test(imapSource)) {
+  fail('lib/imap.js must keep the virtual starred-folder exclusions');
+}
+if (!/export async function setStarred\s*\(/.test(mailSource) || !/ewsClient\(account\)\.setStarred\(\)/.test(mailSource)) {
+  fail('lib/mail.js must dispatch setStarred to EWS/IMAP');
+}
+if (!/async setStarred\s*\(/.test(serviceSource) || !/updateMessageCacheStarred\(/.test(serviceSource)) {
+  fail('lib/service.js must implement setStarred with message-cache patching');
+}
+if (!api.includes("'/api/star'") || !api.includes("filter: ['all', 'unread', 'attach', 'starred']")) {
+  fail('lib/api.js must expose /api/star and forward the starred message filter');
+}
+if (/name:\s*['"]mail_star['"]/.test(toolsSource) || !toolsSource.includes("'all', 'unread', 'attach', 'starred'") || !toolsSource.includes('isStarred')) {
+  fail('lib/tools.js must support starred search/read metadata without a mail_star tool');
+}
+if (!/async setStarred\s*\(\s*\)/.test(ewsSource) || !/isStarred:\s*false/.test(ewsSource) || !/folder === 'starred'/.test(ewsSource) || !/filter === 'starred'/.test(ewsSource) || !/MAIL_UNSUPPORTED/.test(ewsSource)) {
+  fail('lib/ews.js must keep star API/filter/folder frozen with MAIL_UNSUPPORTED and isStarred false');
+}
 
 const icon = read('icon.svg');
 if (!icon.startsWith('<svg') || !icon.includes('viewBox')) fail('icon.svg is not a valid SVG');
@@ -151,6 +786,57 @@ if (!dictionaries) {
     if (!(`setup.hint.${id}` in dictionaries.en) || !(`setup.hint.${id}` in dictionaries.zh)) {
       fail(`missing setup hint for provider ${id}`);
     }
+  }
+}
+
+// The React slot cannot load public/i18n.js, so lib/client.js carries its own
+// copy of the dictionaries. Shared keys must stay byte-identical to the legacy
+// panel's dictionary, and every literal t('...') key must exist in both
+// languages of the embedded copy.
+let embeddedDictionaries = null;
+try {
+  let loadedModule = null;
+  const clientSandbox = {
+    URL,
+    console,
+    location: { origin: 'http://localhost', search: '' },
+    window: { __ModuleLoader__: { load(module) { loadedModule = module; } } },
+  };
+  vm.runInNewContext(client, clientSandbox);
+  if (!loadedModule) throw new Error('module was not registered');
+  const fakeReact = {
+    createElement: () => null,
+    useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
+    useEffect: () => {},
+    useRef: (value) => ({ current: value }),
+  };
+  const plugin = loadedModule.factory(() => fakeReact);
+  embeddedDictionaries = plugin.__test?.dictionaries;
+  if (!embeddedDictionaries) throw new Error('embedded dictionaries were not exposed');
+} catch (error) {
+  fail(`lib/client.js could not be loaded for dictionary checks: ${error.message}`);
+}
+if (embeddedDictionaries) {
+  const embeddedEn = embeddedDictionaries.en || {};
+  const embeddedZh = embeddedDictionaries.zh || {};
+  for (const key of Object.keys(embeddedEn)) {
+    if (!(key in embeddedZh)) fail(`the embedded Chinese dictionary is missing ${key}`);
+  }
+  for (const key of Object.keys(embeddedZh)) {
+    if (!(key in embeddedEn)) fail(`the embedded English dictionary is missing ${key}`);
+  }
+  if (dictionaries) {
+    for (const language of ['en', 'zh']) {
+      const embedded = embeddedDictionaries[language] || {};
+      for (const [key, value] of Object.entries(dictionaries[language] || {})) {
+        if (embedded[key] !== value) fail(`lib/client.js embedded ${language} string ${key} differs from public/i18n.js`);
+      }
+    }
+  }
+  const clientKeys = [...client.matchAll(/\bt\('([^']+)'/g)].map((match) => match[1]);
+  for (const key of new Set(clientKeys)) {
+    if (!(key in embeddedEn)) fail(`client string ${key} is not defined in the embedded English dictionary`);
+    if (!(key in embeddedZh)) fail(`client string ${key} is not defined in the embedded Chinese dictionary`);
   }
 }
 

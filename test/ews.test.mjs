@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ExchangeClient, MailError } from '../lib/ews.js';
+import * as mail from '../lib/mail.js';
 import { parseXml } from '../lib/xml.js';
 
 function clientWith(responses) {
@@ -53,6 +54,7 @@ test('FindItem：解析摘要、总数与发件人', async () => {
     preview: '今晚 20:00 发布',
     receivedAt: '2026-12-09T07:01:25Z',
     isRead: false,
+    isStarred: false,
     hasAttachments: true,
     from: { name: '张伟', email: 'zhang.wei@example.com' },
   });
@@ -78,10 +80,75 @@ test('FindItem：未读与附件筛选走服务端 Restriction', async () => {
   assert.match(client.calls[1].bodyXml, /FieldURI="item:HasAttachments"\/><t:FieldURIOrConstant><t:Constant Value="true"\/>/);
 });
 
+test('FindItem：结构化 from/subject/since/until 走 Restriction，正文搜索明确不支持', async () => {
+  const client = clientWith({ FindItem: FIND_ITEM_OK });
+  await client.listMessages({
+    from: 'alice@example.com',
+    subject: 'Report <Q4>',
+    since: '2026-12-01',
+    until: '2026-12-22',
+    filter: 'unread',
+  });
+  const xml = client.calls[0].bodyXml;
+  assert.match(xml, /<t:And>/);
+  assert.match(
+    xml,
+    /<t:Contains ContainmentMode="Substring" ContainmentComparison="IgnoreCase"><t:FieldURI FieldURI="message:From"\/><t:Constant Value="alice@example\.com"\/><\/t:Contains>/,
+  );
+  assert.match(xml, /<t:FieldURI FieldURI="item:Subject"\/><t:Constant Value="Report &lt;Q4&gt;"\/>/);
+  assert.match(
+    xml,
+    /<t:IsGreaterThanOrEqualTo><t:FieldURI FieldURI="item:DateTimeReceived"\/><t:FieldURIOrConstant><t:Constant Value="2026-12-01T00:00:00\.000Z"\/><\/t:FieldURIOrConstant><\/t:IsGreaterThanOrEqualTo>/,
+  );
+  assert.match(
+    xml,
+    /<t:IsLessThan><t:FieldURI FieldURI="item:DateTimeReceived"\/><t:FieldURIOrConstant><t:Constant Value="2026-12-23T00:00:00\.000Z"\/><\/t:FieldURIOrConstant><\/t:IsLessThan>/,
+  );
+  assert.match(xml, /FieldURI="message:IsRead"\/><t:FieldURIOrConstant><t:Constant Value="false"\/>/);
+
+  const callsBefore = client.calls.length;
+  await assert.rejects(
+    () => client.listMessages({ body: 'total <q>' }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400 && /正文搜索/.test(error.message),
+  );
+  assert.equal(client.calls.length, callsBefore, 'body search must be rejected before any SOAP request');
+
+  await client.listMessages({ query: '发布', from: 'bob@example.com' });
+  const combined = client.calls[client.calls.length - 1].bodyXml;
+  assert.match(combined, /<t:And>/);
+  assert.match(combined, /<t:Or>/);
+  assert.match(combined, /FieldURI="message:From"\/><t:Constant Value="bob@example\.com"\/>/);
+});
+
 test('FindItem：分页参数写入 IndexedPageItemView', async () => {
   const client = clientWith({ FindItem: FIND_ITEM_OK });
   await client.listMessages({ offset: 60, limit: 30 });
   assert.match(client.calls[0].bodyXml, /MaxEntriesReturned="30" Offset="60"/);
+});
+
+test('文件夹管理：EWS 明确返回 MAIL_UNSUPPORTED，自定义文件夹列表请求返回 FOLDER_NOT_FOUND', async () => {
+  const client = clientWith({ FindItem: FIND_ITEM_OK });
+  for (const method of ['listFolders', 'createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
+    await assert.rejects(
+      () => client[method]({ name: 'X', path: 'Archive', newName: 'Y' }),
+      (error) =>
+        error.code === 'MAIL_UNSUPPORTED' &&
+        error.status === 400 &&
+        error.message === 'Exchange (EWS) 暂不支持文件夹管理',
+      method,
+    );
+  }
+  await assert.rejects(
+    () => client.listMessages({ folder: 'Archive/2026' }),
+    (error) => error.code === 'FOLDER_NOT_FOUND' && error.status === 404,
+  );
+  await assert.rejects(
+    () => client.listMessages({ folder: 'INBOX' }),
+    (error) => error.code === 'FOLDER_NOT_FOUND' && error.status === 404,
+  );
+  assert.equal(client.calls.length, 0, 'unsupported folder operations and rejected folders must not send SOAP requests');
+  await client.listMessages({ folder: 'sentitems' });
+  assert.match(client.calls[0].bodyXml, /DistinguishedFolderId Id="sentitems"/);
 });
 
 test('FindItem：ResponseClass 非 Success 时抛出可读错误', async () => {
@@ -91,6 +158,56 @@ test('FindItem：ResponseClass 非 Success 时抛出可读错误', async () => {
       </m:ResponseMessages></m:FindItemResponse></s:Body></s:Envelope>`,
   });
   await assert.rejects(() => client.listMessages({}), (error) => error instanceof MailError && /邮箱不可用/.test(error.message));
+});
+
+test('星标：EWS 的 setStarred/filter/folder 明确返回 MAIL_UNSUPPORTED 且不发 SOAP 请求', async () => {
+  const client = clientWith({});
+  await assert.rejects(
+    () => client.setStarred('ID-1', true),
+    (error) =>
+      error instanceof MailError &&
+      error.code === 'MAIL_UNSUPPORTED' &&
+      error.status === 400 &&
+      error.message === 'Exchange (EWS) 暂不支持星标',
+  );
+  await assert.rejects(
+    () => client.listMessages({ folder: 'inbox', filter: 'starred' }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400,
+  );
+  await assert.rejects(
+    () => client.listMessages({ folder: 'starred' }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400,
+  );
+  assert.equal(client.calls.length, 0, 'unsupported star operations must not send requests');
+});
+
+test('mail dispatch reports EWS star/filter/folder as MAIL_UNSUPPORTED without any request', async () => {
+  const account = {
+    id: 'ews-star-1',
+    provider: 'exchange',
+    kind: 'ews',
+    email: 'carol@example.com',
+    password: 'exchange-password',
+    endpoint: 'https://mail.example.com/EWS/Exchange.asmx',
+    username: 'carol',
+    domain: 'EXAMPLE',
+  };
+  await assert.rejects(
+    () => mail.setStarred(account, 'any-id', true),
+    (error) =>
+      error instanceof MailError &&
+      error.code === 'MAIL_UNSUPPORTED' &&
+      error.status === 400 &&
+      error.message === 'Exchange (EWS) 暂不支持星标',
+  );
+  await assert.rejects(
+    () => mail.listMessages(account, { folder: 'inbox', filter: 'starred' }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400,
+  );
+  await assert.rejects(
+    () => mail.listMessages(account, { folder: 'starred' }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400,
+  );
 });
 
 test('GetItem：解析 HTML 正文、收件人与附件', async () => {
@@ -111,6 +228,8 @@ test('GetItem：解析 HTML 正文、收件人与附件', async () => {
   });
   const message = await client.getMessage('ID-1');
   assert.equal(message.bodyType, 'HTML');
+  assert.equal(message.messageId, '');
+  assert.equal(message.isStarred, false);
   assert.equal(message.body, '<p>各位好</p><p>今晚发布</p>');
   assert.equal(message.to[0].email, 'me@example.com');
   assert.deepEqual(message.attachments.map((item) => item.name), ['发布单.md']);
@@ -148,6 +267,47 @@ test('CreateItem：收件人、主题、正文都按 SOAP 转义', async () => {
 test('CreateItem：没有收件人直接拒绝，不发请求', async () => {
   const client = clientWith({});
   await assert.rejects(() => client.sendMessage({ to: [], subject: 'x', text: 'y' }), /缺少收件人/);
+  assert.equal(client.calls.length, 0);
+});
+
+test('CreateItem：BccRecipients 独立发送，支持仅密送，且不混入可见收件人', async () => {
+  const ok = `<s:Envelope xmlns:s="s"><s:Body><m:CreateItemResponse xmlns:m="m"><m:ResponseMessages>
+    <m:CreateItemResponseMessage ResponseClass="Success"><m:Items><t:Message xmlns:t="t"><t:ItemId Id="NEW"/></t:Message></m:Items>
+    </m:CreateItemResponseMessage></m:ResponseMessages></m:CreateItemResponse></s:Body></s:Envelope>`;
+  const client = clientWith({ CreateItem: ok });
+  await client.sendMessage({
+    to: ['a@example.com'],
+    cc: ['b@example.com'],
+    bcc: ['secret@example.com'],
+    subject: 'Hi',
+    text: 'Body',
+  });
+  const xml = client.calls[0].bodyXml;
+  assert.match(
+    xml,
+    /<t:BccRecipients><t:Mailbox><t:EmailAddress>secret@example\.com<\/t:EmailAddress><\/t:Mailbox><\/t:BccRecipients>/,
+  );
+  const visible = xml.replace(/<t:BccRecipients>[\s\S]*?<\/t:BccRecipients>/, '');
+  assert.equal(visible.includes('secret@example.com'), false, 'Bcc recipients must not appear in visible fields');
+
+  await client.sendMessage({ bcc: ['only@example.com'], subject: 'Hi', text: 'Body' });
+  const bccOnly = client.calls[1].bodyXml;
+  assert.match(bccOnly, /<t:BccRecipients>[\s\S]*only@example\.com/);
+  assert.equal(bccOnly.includes('<t:ToRecipients>'), false);
+});
+
+test('CreateItem：EWS 不支持附件时返回 MAIL_UNSUPPORTED 且不发请求', async () => {
+  const client = clientWith({});
+  await assert.rejects(
+    () =>
+      client.sendMessage({
+        to: ['a@example.com'],
+        subject: 'x',
+        text: 'y',
+        attachments: [{ filename: 'a.txt', content: Buffer.from('x'), contentType: 'text/plain' }],
+      }),
+    (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400,
+  );
   assert.equal(client.calls.length, 0);
 });
 

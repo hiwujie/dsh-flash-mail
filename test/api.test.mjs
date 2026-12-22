@@ -40,6 +40,10 @@ const fakeMail = {
     calls.push(['mark', account.email, id, isRead]);
     return true;
   },
+  async setStarred(account, id, starred) {
+    calls.push(['star', account.email, id, starred]);
+    return true;
+  },
   async deleteMessage(account, id, options) {
     calls.push(['delete', account.email, id, options.hard]);
     return true;
@@ -188,6 +192,45 @@ test('messages, reading, sending and attachments all use the active account', as
   assert.equal(attachment.statusCode, 200);
   assert.equal(attachment.headers['content-type'], 'text/plain');
   assert.equal(attachment.body, 'hello');
+});
+
+test('the star route toggles starred state and starred filter/folder reach the transport', async () => {
+  const starred = await call('POST', '/dsh-flash-mail/api/star', { id: 'msg-1', starred: true });
+  assert.equal(starred.statusCode, 200);
+  assert.deepEqual(json(starred.body), { ok: true, starred: true });
+  assert.deepEqual(calls.findLast((entry) => entry[0] === 'star'), ['star', 'alice@gmail.com', 'msg-1', true]);
+
+  const unstarred = await call('POST', '/dsh-flash-mail/api/star', { id: 'msg-1', starred: false });
+  assert.deepEqual(json(unstarred.body), { ok: true, starred: false });
+  assert.deepEqual(calls.findLast((entry) => entry[0] === 'star'), ['star', 'alice@gmail.com', 'msg-1', false]);
+
+  const defaultStarred = await call('POST', '/dsh-flash-mail/api/star', { id: 'msg-1' });
+  assert.deepEqual(json(defaultStarred.body), { ok: true, starred: true });
+  assert.deepEqual(calls.findLast((entry) => entry[0] === 'star'), ['star', 'alice@gmail.com', 'msg-1', true]);
+
+  const starCalls = calls.filter((entry) => entry[0] === 'star').length;
+  const badValue = await call('POST', '/dsh-flash-mail/api/star', { id: 'msg-1', starred: 'yes' });
+  assert.equal(badValue.statusCode, 400);
+  assert.equal(json(badValue.body).error.code, 'MAIL_INVALID');
+  const missingId = await call('POST', '/dsh-flash-mail/api/star', { starred: true });
+  assert.equal(missingId.statusCode, 400);
+  assert.equal(json(missingId.body).error.code, 'MAIL_INVALID');
+  assert.equal(calls.filter((entry) => entry[0] === 'star').length, starCalls, 'invalid star requests never reach the transport');
+  assert.equal((await call('GET', '/dsh-flash-mail/api/star')).statusCode, 405);
+
+  const filterStarred = await call('GET', '/dsh-flash-mail/api/messages?folder=inbox&filter=starred&refresh=1');
+  assert.equal(filterStarred.statusCode, 200);
+  let listCall = calls.findLast((entry) => entry[0] === 'list');
+  assert.equal(listCall[2].folder, 'inbox');
+  assert.equal(listCall[2].filter, 'starred');
+
+  const virtualStarred = await call('GET', '/dsh-flash-mail/api/messages?folder=starred&filter=unread&q=star&refresh=1');
+  assert.equal(virtualStarred.statusCode, 200);
+  assert.equal(json(virtualStarred.body).folder, 'starred');
+  listCall = calls.findLast((entry) => entry[0] === 'list');
+  assert.equal(listCall[2].folder, 'starred');
+  assert.equal(listCall[2].filter, 'unread');
+  assert.equal(listCall[2].query, 'star');
 });
 
 test('invalid input is rejected and deleting an account falls back to another', async () => {
