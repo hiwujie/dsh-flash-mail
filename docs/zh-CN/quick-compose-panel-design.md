@@ -1,7 +1,7 @@
 # 快捷写邮件 / 回复面板设计（P0–P2）
 
 > 状态：已实现（2026-12-22），298 项测试与 `verify ok`。
-> 适用仓库：`E:\DSH插件\dsh-exchange-mail`（`dsh-flash-mail`）。  
+> 适用仓库：`dsh-flash-mail`（GitHub：`hiwujie/dsh-flash-mail`）。  
 > 设计基线：`251144e fix: keep inbox visible while reconciling on return`，现有 287 项测试通过。  
 > 本文档保留为已确认的设计与验收基线；实现结果见 `CHANGELOG.md` 与 `FORK_NOTES.md`。未执行需要用户同意的真实邮箱实机发信冒烟。
 

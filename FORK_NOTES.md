@@ -72,7 +72,7 @@ npm pack --dry-run  # 确认实际打包文件
 
 - 只有首次发布必须手动过 2FA；`dsh-flash-mail@0.3.0` 已完成首发布，OIDC 已实测可用（用已存在的 0.3.0 触发 `workflow_dispatch`，认证通过、仅因版本已存在而失败）。
 - `npm trust` 配置操作要求交互式 2FA，带 bypass 2FA 的 granular token 不能操作 trust API。
-- 本机 `~/.npmrc` 目前仍是临时 bypass token `dsh-temp`（2026-12-28 过期）。OIDC 生效后可在 npm 网站撤销 `dsh-temp` 与旧的 `dsh` token；本地手动 `npm publish` 仍需要 2FA OTP 或带 bypass 2FA 的 token。
+- 本地 npm 凭据只保存在个人环境，不要写入仓库或文档；本地手动 `npm publish` 需要交互式 2FA，CI 发布统一走 Trusted Publishing。
 - bypass-2FA granular token 直接发布从 2027-01 起停止支持，长期使用 Trusted Publishing。
 
 发布前检查（每次发版都应满足）：
