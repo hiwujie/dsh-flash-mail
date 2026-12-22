@@ -12,6 +12,7 @@
 // Modified 2026-12-22: unread polling interval setting, server cache TTL, client scheduler and settings UI checks.
 // Modified 2026-12-22: DSH token/typography, connection status dot, removed UI chrome and IMAP star mail checks.
 // Modified 2026-12-22: folder-scroll/utility-dock navigation, reader footer cleanup and CSS brace regression checks.
+// Modified 2026-12-22: quick compose/reply panel checks (recipient chips, picker, quote, dirty close, row quick actions, drag/drop, schedule popover, shortcut).
 
 /**
  * Pre-publish consistency check: manifest, client registration (React main
@@ -416,6 +417,151 @@ if (!refreshMailboxSource.includes('reloadMailbox({ force: true, keepItems: true
 }
 if (!client.includes('refreshCheckChain = refreshCheckChain.then(refreshIfMailboxChanged)')) {
   fail('scheduleRefreshCheck must run refreshIfMailboxChanged');
+}
+
+// Quick compose/reply panel (P0-P2): recipient chips, contact picker, HTML quotes,
+// unified close protection, inline errors, row quick actions, drag/drop, schedule
+// popover and the Ctrl/Cmd+Enter shortcut.
+for (const needle of [
+  'const MAX_RECIPIENTS = 50',
+  'const COMPOSE_PICKER_DEBOUNCE_MS = 180',
+  'function parseRecipientPrefill',
+  'function recipientFieldProblem',
+  'function addRecipientToken',
+  'function commitRecipientInput',
+  'function validateComposerRecipients',
+  "role: 'combobox'",
+  "'aria-invalid'",
+  "aria-invalid': error ? 'true'",
+  'function buildComposerQuote',
+  'function buildReplyPrefill',
+  'function sanitizeQuoteHtml',
+  'sanitizeHtml(raw)',
+  '<blockquote>${headerHtml}${bodyHtml}</blockquote>',
+  'function isComposerDirty',
+  'function composerSignature',
+  'function requestCloseComposer',
+  "saveComposerDraft({ silent: true, fromClose: true })",
+  "t('compose.retrySave')",
+  "t('compose.discardEdit')",
+  "t('compose.continueEdit')",
+  "t('compose.draftAutoSaved')",
+  'function openComposerPicker',
+  'function loadComposerPicker',
+  'function addPickedContacts',
+  'function closeComposerPicker',
+  "compose.pickerAlreadyAdded",
+  "compose.pickerAddCount",
+  "compose.pickerEmpty",
+  "compose.pickerNoResults",
+  "compose.pickerLoadFailed",
+  "compose.pickerRetry",
+  "role: 'dialog'",
+  "'aria-modal': 'true'",
+  'function setComposeMode',
+  "t('compose.modeSwitchTitle')",
+  "t('compose.modeSwitchBody')",
+  "t('compose.modeSwitchConfirm')",
+  "t('compose.quoteCollapsed')",
+  'function toggleComposerQuote',
+  "t('compose.quoteNoBody')",
+  'function runMessageQuickAction',
+  'row-actions',
+  'row-act',
+  'rowActionBusy',
+  'composePreparing',
+  'message.quickReply',
+  'message.quickReplyAll',
+  'message.quickForward',
+  'message.quickActionFailed',
+  'function onComposerDragEnter',
+  'function onComposerDragOver',
+  'function onComposerDragLeave',
+  'function onComposerDrop',
+  'composeDragging',
+  "t('compose.attachSizeError'",
+  "t('compose.attachCountError'",
+  "t('compose.attachTotalError'",
+  'usedBytes + size > MAX_DRAFT_ATTACHMENT_BYTES',
+  'composeAttachError',
+  'function openComposeSchedule',
+  'function confirmComposerSchedule',
+  'function setComposeSchedulePreset',
+  'function setComposeScheduleValue',
+  "className: 'schedule-pop'",
+  "type: 'datetime-local'",
+  'compose.schedulePreset10m',
+  'compose.schedulePreset1h',
+  'compose.schedulePresetTomorrow',
+  'compose.scheduleCustom',
+  'compose.scheduleTimezone',
+  'compose.scheduleRangeHint',
+  'compose.scheduleConfirm',
+  'compose.scheduleCancel',
+  'function handleComposeSendShortcut',
+  'event.isComposing',
+  'keyCode === 229',
+  'handleComposeSendShortcut(event, current)',
+  'composer-send',
+  'cfoot-schedule',
+  'cfoot-info',
+  'cfoot-save',
+  'cfoot-cancel',
+  "name: 'save'",
+  "name: 'info'",
+  'compose.shortcutSendHint',
+  'compose.footerInfo',
+  'compose.footerInfoTitle',
+  'compose.fromLabel',
+  'compose.titleReply',
+  'compose.titleReplyAll',
+  'compose.titleForward',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing quick-compose wiring: ${needle}`);
+}
+{
+  const occurrences = client.match(/dangerouslySetInnerHTML/g) || [];
+  if (occurrences.length !== 1) fail('lib/client.js must keep exactly one dangerouslySetInnerHTML path');
+  if (!/dangerouslySetInnerHTML:\s*\{\s*__html:\s*sanitizeHtml\(message\.body\)\s*\}/.test(client)) {
+    fail('the unique dangerous HTML sink must stay sanitizeHtml(message.body) in FormattedBody');
+  }
+  if (!client.includes("h(FormattedBody, {\n                          message: { id: 'composer-quote'")) {
+    fail('the HTML quote preview must reuse FormattedBody');
+  }
+  const composerStart = client.indexOf('function Composer({ state })');
+  const composerEnd = client.indexOf('\n    function Dialog(', composerStart);
+  const composerSource = client.slice(composerStart, composerEnd > composerStart ? composerEnd : undefined);
+  if (composerStart < 0 || !composerSource) fail('lib/client.js must define the Composer component');
+  for (const needle of [
+    'requestCloseComposer()',
+    'field: \'to\'',
+    'composeCcOpen',
+    'composeBccOpen',
+    'onDragEnter: onComposerDragEnter',
+    'onDrop: onComposerDrop',
+    'compose-status',
+    'role: statusTone === \'error\' ? \'alert\' : \'status\'',
+    'ComposeSchedulePopover',
+    'ContactPicker',
+  ]) {
+    if (!composerSource.includes(needle)) fail(`Composer is missing quick-compose markup/wiring: ${needle}`);
+  }
+  if (composerSource.includes('closeComposer')) fail('Composer close entries must use the unified requestCloseComposer path');
+  if (!/if \(event\.key === 'Escape'\) \{[\s\S]*?composePicker && current\.composePicker\.open/.test(client)) {
+    fail('Escape must close the contact picker before the composer');
+  }
+  if (!client.includes('closeComposeSchedule({ restoreFocus: true })')) {
+    fail('closing the schedule popover must return focus to its clock button');
+  }
+  if (!client.includes('onComposerDragEnter') || !client.includes('compose-drop') || !client.includes('state.composeDragging')) {
+    fail('the composer must support dragging files onto the whole panel');
+  }
+  if (client.includes('scheduleComposerMessage') && /scheduleComposerMessage[\s\S]{0,220}openDialog/.test(client)) {
+    fail('composer scheduling must use the in-app popover, not the old dialog');
+  }
+}
+if (!exists('test/client-compose-quick.test.mjs')) {
+  fail('missing test/client-compose-quick.test.mjs');
 }
 
 const reactCss = read('public/mail-react.css');

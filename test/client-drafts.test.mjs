@@ -248,7 +248,7 @@ test('local drafts state loads, opens a draft in the composer and deletes with i
   assert.equal(state.drafts.items.length, 0);
   const deleteCall = calls.find((call) => call.href.endsWith('/api/drafts/delete'));
   assert.deepEqual(deleteCall.body, { id: 'd1' });
-  actions.closeComposer();
+  actions.discardComposerAndClose();
   assert.equal(ui.getSnapshot().composeOpen, false);
 });
 
@@ -344,6 +344,7 @@ test('save draft and send persist fields through the drafts API, upload pending 
     bcc: 'dave@example.com',
     subject: '  Hello  ',
     text: 'Body text',
+    mode: 'text',
   });
   await actions.addComposerAttachments([
     { name: 'report.pdf', size: 2048, type: 'application/pdf', file: true },
@@ -472,7 +473,7 @@ test('a failed send keeps the draft, while a failed upload blocks sending until 
   const { actions, ui } = plugin.__test;
   const dict = plugin.__test.dictionaries.en;
 
-  actions.openComposer({ to: 'alice@example.com', subject: 'Report', text: 'Hello' });
+  actions.openComposer({ to: 'alice@example.com', subject: 'Report', text: 'Hello', mode: 'text' });
   await actions.addComposerAttachments([{ name: 'data.bin', size: 10, type: 'application/octet-stream' }]);
   let state = ui.getSnapshot();
   assert.equal(state.composeUploads.length, 1);
@@ -540,7 +541,7 @@ test('attachment removal, size limits and the 20-attachment cap are enforced cli
   const removeCall = calls.find((call) => call.href.endsWith('/api/drafts/attachment/remove'));
   assert.deepEqual(removeCall.body, { id: 'd1', attachmentId: 'att1' });
 
-  actions.closeComposer();
+  actions.discardComposerAndClose();
   actions.openComposer({ to: 'alice@example.com', subject: 'Big' });
   const accepted = await actions.addComposerAttachments([
     { name: 'huge.bin', size: plugin.__test.MAX_DRAFT_ATTACHMENT_BYTES + 1, type: 'application/octet-stream' },
@@ -551,7 +552,7 @@ test('attachment removal, size limits and the 20-attachment cap are enforced cli
   assert.equal(state.toast.message, dict['compose.attachmentTooLarge']);
   assert.equal(state.toast.error, true);
 
-  actions.closeComposer();
+  actions.discardComposerAndClose();
   actions.openComposer({
     to: 'alice@example.com',
     subject: 'Full',
@@ -716,9 +717,16 @@ test('reply all composes the expected recipients, quote and inReplyTo, keeping r
   assert.equal(draft.subject, 'Re: Weekly sync');
   assert.equal(draft.inReplyTo, '<m1@example.com>');
   assert.deepEqual(Array.from(draft.references), ['<m1@example.com>']);
-  assert.ok(draft.text.includes('Original body') === false, 'the quote only carries the original headers');
-  assert.ok(draft.text.includes('alice@example.com'));
-  T.actions.closeComposer();
+  assert.equal(plugin.__test.getState().composeMode, 'html');
+  assert.equal(draft.text, '', 'the user body is stored separately from the quote');
+  let quote = T.getComposerQuote();
+  assert.equal(quote.kind, 'reply-all');
+  assert.equal(quote.collapsed, false);
+  assert.ok(quote.text.includes('Original body'));
+  assert.ok(quote.text.includes('alice@example.com'));
+  assert.ok(quote.html.includes('<blockquote>'));
+  assert.ok(T.isComposerDirty());
+  T.actions.discardComposerAndClose();
 
   const replyButton = findTreeNode(reader, (node) => node.type === 'button' && node.props?.title === T.dictionaries.en['reader.reply']);
   replyButton.props.onClick();
@@ -726,7 +734,7 @@ test('reply all composes the expected recipients, quote and inReplyTo, keeping r
   assert.equal(draft.to, 'alice@example.com');
   assert.equal(draft.cc, '');
   assert.equal(draft.inReplyTo, '<m1@example.com>');
-  T.actions.closeComposer();
+  T.actions.discardComposerAndClose();
 
   const forwardButton = findTreeNode(reader, (node) => node.type === 'button' && node.props?.title === T.dictionaries.en['reader.forward']);
   forwardButton.props.onClick();
@@ -735,6 +743,10 @@ test('reply all composes the expected recipients, quote and inReplyTo, keeping r
   assert.equal(draft.subject, 'Fwd: Weekly sync');
   assert.equal(draft.inReplyTo, '');
   assert.deepEqual(Array.from(draft.references), []);
+  quote = T.getComposerQuote();
+  assert.equal(quote.kind, 'forward');
+  assert.ok(quote.text.includes('---------- Forwarded message ----------'));
+  assert.ok(quote.text.includes('Original body'));
 });
 
 test('P2 client code is wired to the drafts endpoints and keeps the security constraints', () => {

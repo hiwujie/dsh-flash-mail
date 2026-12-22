@@ -542,24 +542,28 @@ test('the composer schedules after saving fields and uploading attachments, then
     bcc: 'bob@example.com',
     subject: 'Later',
     text: 'Body',
+    mode: 'text',
   });
   await actions.addComposerAttachments([{ name: 'note.txt', size: 5, type: 'text/plain' }]);
   assert.equal(T.getComposerDraft().draftId, 'draft-1');
   assert.equal(T.getComposerDraft().attachments.length, 1);
 
-  const pending = actions.scheduleComposerMessage();
+  // The clock button now opens an in-app popover, not a native dialog.
+  assert.equal(actions.scheduleComposerMessage(), true);
   let state = ui.getSnapshot();
-  assert.ok(state.dialog);
-  assert.equal(state.dialog.title, dict['compose.scheduleTitle']);
-  assert.equal(state.dialog.body, dict['compose.scheduleBody']);
-  assert.equal(state.dialog.confirm, dict['compose.scheduleConfirm']);
-  assert.equal(state.dialog.inputType, 'datetime-local');
-  assert.match(state.dialog.input, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.equal(state.dialog, null);
+  assert.ok(state.composeSchedule.open);
+  assert.equal(state.composeSchedule.preset, '1h');
+  assert.match(state.composeSchedule.value, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  assert.equal(state.composeSchedule.error, '');
   const futureLocal = T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000));
   const expectedSendAt = new Date(futureLocal).toISOString();
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: futureLocal } }));
-  actions.confirmDialog();
-  assert.equal(await pending, true);
+  actions.setComposeScheduleValue(futureLocal);
+  state = ui.getSnapshot();
+  assert.equal(state.composeSchedule.preset, 'custom');
+  assert.equal(state.composeSchedule.value, futureLocal);
+  assert.equal(state.composeSchedule.error, '');
+  assert.equal(await actions.confirmComposerSchedule(), true);
   await tick();
   state = ui.getSnapshot();
 
@@ -619,29 +623,38 @@ test('composer scheduling validates recipients and the chosen time, and keeps th
   const { actions, ui } = T;
   const dict = T.dictionaries.en;
 
-  actions.openComposer({ subject: 'No recipient', text: 'Body' });
-  assert.equal(await actions.scheduleComposerMessage(), false);
+  actions.openComposer({ subject: 'No recipient', text: 'Body', mode: 'text' });
+  assert.equal(actions.scheduleComposerMessage(), true);
   let state = ui.getSnapshot();
-  assert.equal(state.dialog, null);
+  assert.equal(state.composeSchedule.open, true);
+  const noRecipientTime = T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000));
+  actions.setComposeScheduleValue(noRecipientTime);
+  assert.equal(await actions.confirmComposerSchedule(), false);
+  state = ui.getSnapshot();
+  assert.equal(state.composeOpen, true);
+  assert.equal(state.composeNotice.message, dict['compose.needRecipient']);
   assert.equal(state.toast.message, dict['compose.needRecipient']);
   assert.equal(calls.length, 0);
+  actions.setComposeScheduleValue(noRecipientTime);
 
-  actions.openComposer({ to: 'alice@example.com', subject: 'Retry me', text: 'Body' });
-  const pending = actions.scheduleComposerMessage();
+  actions.openComposer({ to: 'alice@example.com', subject: 'Retry me', text: 'Body', mode: 'text' });
+  assert.equal(actions.scheduleComposerMessage(), true);
   state = ui.getSnapshot();
-  assert.ok(state.dialog);
+  assert.ok(state.composeSchedule.open);
   const tooSoon = T.localDateTimeValue(new Date(Date.now() + 5000));
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: tooSoon } }));
-  actions.confirmDialog();
+  actions.setComposeScheduleValue(tooSoon);
   state = ui.getSnapshot();
-  assert.ok(state.dialog, 'an invalid time keeps the dialog open');
-  assert.equal(state.dialog.error, dict['scheduled.tooSoon']);
+  assert.equal(state.composeSchedule.error, dict['scheduled.tooSoon']);
+  assert.equal(state.composeSchedule.open, true, 'an invalid time keeps the popover open');
+  assert.equal(await actions.confirmComposerSchedule(), false);
+  state = ui.getSnapshot();
+  assert.ok(state.composeSchedule.open, 'an invalid time keeps the popover open after confirming');
+  assert.equal(state.composeSchedule.error, dict['scheduled.tooSoon']);
   assert.equal(calls.some((call) => call.href.endsWith('/api/drafts/save')), false, 'no draft is saved before the time is valid');
 
   const futureLocal = T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000));
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: futureLocal } }));
-  actions.confirmDialog();
-  assert.equal(await pending, false);
+  actions.setComposeScheduleValue(futureLocal);
+  assert.equal(await actions.confirmComposerSchedule(), false);
   await tick();
   state = ui.getSnapshot();
   assert.equal(state.composeOpen, true, 'a failed schedule keeps the composer open');
@@ -649,18 +662,19 @@ test('composer scheduling validates recipients and the chosen time, and keeps th
   assert.equal(T.getComposerDraft().draftId, 'draft-1');
   assert.equal(T.getComposerDraft().subject, 'Retry me');
   assert.equal(state.composeHint, T.t('compose.scheduleFailed', { message: dict['error.INTERNAL'] }));
+  assert.equal(state.composeNotice.kind, 'error');
+  assert.equal(state.composeNotice.message, T.t('compose.scheduleFailed', { message: dict['error.INTERNAL'] }));
   assert.equal(state.toast.message, T.t('compose.scheduleFailed', { message: dict['error.INTERNAL'] }));
   assert.equal(state.toast.error, true);
   const failedCall = calls.find((call) => call.href.endsWith('/api/scheduled/schedule'));
   assert.deepEqual(failedCall.body, { draftId: 'draft-1', sendAt: new Date(futureLocal).toISOString() });
 
   scheduleFails = false;
-  const retry = actions.scheduleComposerMessage();
+  assert.equal(actions.scheduleComposerMessage(), true);
   state = ui.getSnapshot();
   const retryLocal = T.localDateTimeValue(new Date(Date.now() + 3 * 60 * 60 * 1000));
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: retryLocal } }));
-  actions.confirmDialog();
-  assert.equal(await retry, true);
+  actions.setComposeScheduleValue(retryLocal);
+  assert.equal(await actions.confirmComposerSchedule(), true);
   await tick();
   state = ui.getSnapshot();
   assert.equal(state.composeOpen, false);
@@ -707,18 +721,18 @@ test('scheduling waits for in-flight uploads and is blocked by a failed attachme
   const { actions, ui } = T;
   const dict = T.dictionaries.en;
 
-  actions.openComposer({ to: 'alice@example.com', subject: 'Wait', text: 'Body' });
+  actions.openComposer({ to: 'alice@example.com', subject: 'Wait', text: 'Body', mode: 'text' });
   const adding = actions.addComposerAttachments([{ name: 'slow.txt', size: 5, type: 'text/plain' }]);
   await tick(20);
   assert.ok(calls.some((call) => call.href.includes('/api/drafts/upload')), 'the upload has started');
   assert.equal(calls.some((call) => call.href.endsWith('/api/scheduled/schedule')), false);
 
-  const pending = actions.scheduleComposerMessage();
+  assert.equal(actions.scheduleComposerMessage(), true);
   let state = ui.getSnapshot();
-  assert.ok(state.dialog);
+  assert.ok(state.composeSchedule.open);
   const futureLocal = T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000));
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: futureLocal } }));
-  actions.confirmDialog();
+  actions.setComposeScheduleValue(futureLocal);
+  const pending = actions.confirmComposerSchedule();
   await tick(20);
   // The schedule request waits for the still-running upload.
   assert.equal(calls.some((call) => call.href.endsWith('/api/scheduled/schedule')), false);
@@ -737,55 +751,111 @@ test('scheduling waits for in-flight uploads and is blocked by a failed attachme
 
   // A failed upload blocks scheduling; the draft stays open and nothing is scheduled.
   failUploads = true;
-  actions.openComposer({ to: 'alice@example.com', subject: 'Blocked', text: 'Body' });
+  actions.openComposer({ to: 'alice@example.com', subject: 'Blocked', text: 'Body', mode: 'text' });
   await actions.addComposerAttachments([{ name: 'bad.txt', size: 5, type: 'text/plain' }]);
   state = ui.getSnapshot();
   assert.equal(state.composeUploads.length, 1);
   assert.equal(state.composeUploads[0].status, 'failed');
-  const blocked = actions.scheduleComposerMessage();
+  assert.equal(actions.scheduleComposerMessage(), true);
   state = ui.getSnapshot();
-  assert.ok(state.dialog);
-  ui.set((prev) => ({ ...prev, dialog: { ...prev.dialog, input: T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000)) } }));
-  actions.confirmDialog();
-  assert.equal(await blocked, false);
+  assert.ok(state.composeSchedule.open);
+  actions.setComposeScheduleValue(T.localDateTimeValue(new Date(Date.now() + 2 * 60 * 60 * 1000)));
+  assert.equal(await actions.confirmComposerSchedule(), false);
   await tick();
   state = ui.getSnapshot();
   assert.equal(state.composeOpen, true);
   assert.equal(state.pending.schedule, false);
   assert.equal(state.composeHint, dict['compose.uploadBlocked']);
+  assert.equal(state.composeNotice.message, dict['compose.uploadBlocked']);
   assert.equal(state.toast.message, dict['compose.uploadBlocked']);
   assert.equal(calls.filter((call) => call.href.endsWith('/api/scheduled/schedule')).length, 1);
 });
 
-test('composer schedule button, datetime-local dialog capability and P3 source wiring', () => {
+test('composer schedule popover, icon button and P3 source wiring', () => {
   const { plugin } = loadPlugin('en');
   const T = plugin.__test;
   const dict = T.dictionaries.en;
-  T.actions.openComposer({ to: 'alice@example.com', subject: 'Hi', text: 'Body' });
-  const tree = T.Composer({ state: T.getState() });
+  T.actions.openComposer({ to: 'alice@example.com', subject: 'Hi', text: 'Body', mode: 'text' });
+  let tree = T.Composer({ state: T.getState() });
   const scheduleButton = findTreeNode(
     tree,
-    (node) => node.type === 'button' && JSON.stringify(node.children).includes(`"${dict['compose.schedule']}"`),
+    (node) => node.type === 'button' && node.props?.title === dict['compose.scheduleButton'],
   );
   assert.ok(scheduleButton);
+  assert.ok(String(scheduleButton.props.className).includes('cfoot-schedule'));
   assert.equal(scheduleButton.props.disabled, false);
+  // The schedule button is icon-only and has no text label.
+  assert.equal(scheduleButton.children.some((child) => typeof child === 'string'), false);
+  assert.equal(scheduleButton.props['aria-label'], dict['compose.scheduleButton']);
+  const sendButton = findTreeNode(
+    tree,
+    (node) => node.type === 'button' && String(node.props?.className || '').includes('composer-send'),
+  );
+  assert.ok(sendButton);
+  assert.ok(JSON.stringify(sendButton.children).includes(dict['compose.send']));
+  assert.ok(sendButton.props.title.includes(dict['compose.shortcutSendHint']));
+  const infoButton = findTreeNode(tree, (node) => node.type === 'button' && node.props?.className === 'iconbtn cfoot-info');
+  assert.ok(infoButton);
+  assert.equal(infoButton.props.title, dict['compose.footerInfo']);
+  assert.ok(JSON.stringify(tree).includes(dict['compose.footerInfo']));
+  const saveButton = findTreeNode(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('cfoot-save'));
+  assert.ok(saveButton);
+  assert.ok(JSON.stringify(saveButton.children).includes(dict['compose.saveDraft']));
+  const cancelButton = findTreeNode(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('cfoot-cancel'));
+  assert.ok(cancelButton);
+  const footer = findTreeNode(tree, (node) => node.props?.className === 'cfoot');
+  assert.ok(footer);
+  const footerLabels = footer.children.map((child) => JSON.stringify(child));
+  assert.ok(footerLabels[0].includes('cfoot-main'));
+  assert.ok(footerLabels.at(-1).includes('cfoot-aux'));
+  assert.ok(footerLabels[0].indexOf(dict['compose.send']) >= 0);
+  assert.ok(footerLabels.at(-1).indexOf(dict['compose.saveDraft']) >= 0);
+  assert.ok(footerLabels.at(-1).indexOf(dict['compose.cancel']) >= 0);
+
+  // Opening the popover renders all presets, a datetime-local field, timezone/range notes and inline validation.
+  assert.equal(T.actions.openComposeSchedule(), true);
+  tree = T.Composer({ state: T.getState() });
+  assert.ok(findTreeNode(tree, (node) => node.type === T.ComposeSchedulePopover));
+  const popover = T.ComposeSchedulePopover({ state: T.getState() });
+  assert.ok(popover);
+  const presetText = JSON.stringify(popover);
+  for (const key of ['compose.schedulePreset10m', 'compose.schedulePreset1h', 'compose.schedulePresetTomorrow', 'compose.scheduleCustom', 'compose.scheduleRangeHint']) {
+    assert.ok(presetText.includes(dict[key]), `popover missing ${key}`);
+  }
+  assert.ok(presetText.includes(dict['compose.scheduleTimezone'].split('{zone}')[0]), 'popover missing the local timezone note');
+  const dateInput = findTreeNode(popover, (node) => node.type === 'input' && node.props?.type === 'datetime-local');
+  assert.ok(dateInput);
+  const confirmButton = findTreeNode(popover, (node) => node.type === 'button' && String(node.props?.className || '').includes('schedule-confirm'));
+  assert.ok(confirmButton);
+  assert.equal(confirmButton.props.disabled, false);
+  const tooSoon = T.localDateTimeValue(new Date(Date.now() + 5000));
+  T.actions.setComposeScheduleValue(tooSoon);
+  let after = T.ComposeSchedulePopover({ state: T.getState() });
+  const errorNode = findTreeNode(after, (node) => node.props?.className === 'schedule-error');
+  assert.ok(errorNode);
+  assert.equal(errorNode.children[0], dict['scheduled.tooSoon']);
+  const blockedConfirm = findTreeNode(after, (node) => node.type === 'button' && String(node.props?.className || '').includes('schedule-confirm'));
+  assert.equal(blockedConfirm.props.disabled, true);
+  T.actions.closeComposeSchedule({ restoreFocus: false });
+  assert.equal(T.getState().composeSchedule.open, false);
 
   const busyState = { ...T.getState(), pending: { ...T.getState().pending, schedule: true } };
   const busyTree = T.Composer({ state: busyState });
   const busySchedule = findTreeNode(
     busyTree,
-    (node) => node.type === 'button' && JSON.stringify(node.children).includes(`"${dict['compose.scheduling']}"`),
+    (node) => node.type === 'button' && node.props?.title === dict['compose.scheduleButton'],
   );
   assert.ok(busySchedule);
   assert.equal(busySchedule.props.disabled, true);
-  const sendButton = findTreeNode(
+  const busySend = findTreeNode(
     busyTree,
-    (node) => node.type === 'button' && JSON.stringify(node.children).includes(`"${dict['compose.send']}"`),
+    (node) => node.type === 'button' && String(node.props?.className || '').includes('composer-send'),
   );
-  assert.equal(sendButton.props.disabled, true);
-  T.actions.closeComposer();
+  assert.ok(busySend);
+  assert.equal(busySend.props.disabled, true);
+  T.actions.discardComposerAndClose();
 
-  // Dialog supports datetime-local without changing ordinary text-input dialogs.
+  // Dialog still supports datetime-local for the Scheduled view's reschedule dialog.
   T.actions.openDialog({ title: 'Pick', input: '2026-01-02T03:04', inputType: 'datetime-local' });
   let dialogTree = T.Dialog({ state: T.getState() });
   let input = findTreeNode(dialogTree, (node) => node.type === 'input');
@@ -804,7 +874,7 @@ test('composer schedule button, datetime-local dialog capability and P3 source w
   assert.ok(source.includes("api('scheduled/cancel'"));
   assert.ok(source.includes("api('scheduled/reschedule'"));
   assert.ok(source.includes("inputType: 'datetime-local'"));
-  assert.ok(source.includes('new Date(value).toISOString()'));
+  assert.ok(source.includes('new Date(schedule.value).toISOString()'));
   assert.ok(source.includes("type: dialog.inputType || 'text'"));
   assert.equal((source.match(/dangerouslySetInnerHTML/g) || []).length, 1);
   assert.match(source, /dangerouslySetInnerHTML:\s*\{\s*__html:\s*sanitizeHtml\(message\.body\)\s*\}/);
