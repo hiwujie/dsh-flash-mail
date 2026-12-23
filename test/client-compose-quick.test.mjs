@@ -111,7 +111,7 @@ function baseMessage(overrides = {}) {
   };
 }
 
-test('composer defaults to HTML with sender subline, collapsed Cc/Bcc and the partitioned footer', () => {
+test('composer defaults to HTML with always-visible Cc and arrow-toggled Bcc/group-send options', () => {
   const { plugin } = loadPlugin('en');
   const T = plugin.__test;
   const dict = T.dictionaries.en;
@@ -130,12 +130,30 @@ test('composer defaults to HTML with sender subline, collapsed Cc/Bcc and the pa
   assert.equal(htmlEditor.props['data-placeholder'], dict['compose.bodyPlaceholder']);
   assert.equal(findTreeNode(tree, (node) => node.type === 'textarea'), null);
   let fields = findAllTreeNodes(tree, (node) => node.type === T.RecipientField);
-  assert.deepEqual(fields.map((node) => node.props.field), ['to']);
+  assert.deepEqual(fields.map((node) => node.props.field), ['to', 'cc']);
   assert.equal(fields[0].props.placeholder, dict['compose.toPlaceholder']);
   assert.equal(fields[0].props.label, dict['compose.to']);
-  assert.ok(findTreeNode(tree, (node) => node.type === 'button' && node.children.includes(dict['compose.cc'])));
-  assert.ok(findTreeNode(tree, (node) => node.type === 'button' && node.children.includes(dict['compose.bcc'])));
+  assert.equal(fields[1].props.placeholder, dict['compose.ccPlaceholder']);
+  const extraToggle = fields[1].props.extraToggle;
+  assert.ok(extraToggle, 'Cc row carries the Foxmail-style extra options arrow');
+  assert.equal(extraToggle.props['aria-expanded'], 'false');
+  assert.equal(extraToggle.props.title, dict['compose.extraOptions']);
+  assert.equal(findTreeNode(tree, (node) => node.type === T.RecipientField && node.props.field === 'bcc'), null);
+  assert.equal(findTreeNode(tree, (node) => node.type === 'input' && String(node.props?.className || '').includes('compose-separate')), null, 'group-send option is hidden until the arrow opens');
   assert.equal(findTreeNode(tree, (node) => node.type === 'select'), null);
+  extraToggle.props.onClick();
+  assert.equal(T.getState().composeBccOpen, true);
+  tree = T.Composer({ state: T.getState() });
+  fields = findAllTreeNodes(tree, (node) => node.type === T.RecipientField);
+  assert.deepEqual(fields.map((node) => node.props.field), ['to', 'cc', 'bcc']);
+  assert.equal(fields[1].props.extraToggle.props['aria-expanded'], 'true');
+  const groupSend = findTreeNode(tree, (node) => node.type === 'label' && String(node.props?.className || '').includes('compose-separate-row'));
+  assert.ok(groupSend);
+  assert.ok(JSON.stringify(groupSend).includes(dict['compose.separate']));
+  fields[1].props.extraToggle.props.onClick();
+  assert.equal(T.getState().composeBccOpen, false, 'empty extra options can be collapsed again');
+  tree = T.Composer({ state: T.getState() });
+  assert.equal(findTreeNode(tree, (node) => node.type === T.RecipientField && node.props.field === 'bcc'), null);
 
   // Footer DOM order and grouping: [Send] │ [Clock] [Info] ... [Save draft] [Cancel].
   const footer = findTreeNode(tree, (node) => node.props?.className === 'cfoot');
@@ -170,13 +188,16 @@ test('composer defaults to HTML with sender subline, collapsed Cc/Bcc and the pa
   assert.equal(fields[1].props.placeholder, dict['compose.ccPlaceholder']);
   assert.equal(fields[2].props.placeholder, dict['compose.bccPlaceholder']);
   assert.notEqual(dict['compose.toPlaceholder'], dict['compose.ccPlaceholder']);
-  // Collapsing keeps the data and shows a count summary.
-  T.actions.setComposerFieldOpen('cc', false);
-  state = T.getState();
-  tree = T.Composer({ state });
+  assert.equal(fields[1].props.extraToggle.props['aria-expanded'], 'true');
+  assert.equal(fields[1].props.extraToggle.props.disabled, true, 'active Bcc prevents silently hiding the extra panel');
+  assert.ok(findTreeNode(tree, (node) => node.type === 'input' && String(node.props?.className || '').includes('compose-separate')));
+  assert.ok(JSON.stringify(tree).includes(dict['compose.separate']));
+  assert.equal(T.getComposerRecipients().cc.tokens[0].email, 'b@example.com');
+  // Closing the extra area from the shared state keeps Cc visible and its data intact.
+  T.actions.setComposerFieldOpen('bcc', false);
+  tree = T.Composer({ state: T.getState() });
   fields = findAllTreeNodes(tree, (node) => node.type === T.RecipientField);
-  assert.deepEqual(fields.map((node) => node.props.field), ['to', 'bcc']);
-  assert.ok(JSON.stringify(tree).includes('Cc (1)') || JSON.stringify(tree).includes(dict['compose.fieldCount'].replace('{label}', dict['compose.cc']).replace('{count}', '1')));
+  assert.deepEqual(fields.map((node) => node.props.field), ['to', 'cc']);
   assert.equal(T.getComposerRecipients().cc.tokens[0].email, 'b@example.com');
 
   // Reply / reply-all / forward titles and body focus defaults.

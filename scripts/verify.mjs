@@ -864,6 +864,16 @@ for (const selector of [
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing reader header rule: ${selector}`);
 }
 
+// Foxmail-style compose recipient area: always-visible Cc, arrow reveals Bcc and group-send.
+for (const needle of ['recipient-extra-toggle', 'recipient-extra', "id: 'dsh-flash-mail-recipient-extra'", 'extraLocked', 'toggleExtraRecipientOptions', "compose.extraOptions", 'compose.extraLockedHint']) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing Foxmail recipient option wiring: ${needle}`);
+}
+if (client.includes("className: 'ccbcc-bar'")) fail('the old Cc/Bcc link bar must be removed from the composer');
+if (!client.includes("'compose.separate': '群发单显'") || !client.includes("'compose.separate': 'Send individually'")) fail('group-send label must be localized in both dictionaries');
+for (const selector of ['.recipient-extra-toggle{width:28px;height:28px;', '.recipient-extra{display:flex;flex-direction:column;gap:2px}', '.recipient-extra .compose-separate-row{margin:0 0 8px 64px}']) {
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing recipient option rule: ${selector}`);
+}
+
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');
