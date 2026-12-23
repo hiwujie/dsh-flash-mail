@@ -21,7 +21,17 @@ import {
 } from '../lib/imap.js';
 import { ExchangeClient } from '../lib/ews.js';
 import { parseXml } from '../lib/xml.js';
-import { getSignature, saveSignature, normalizeSignatureText, SIGNATURE_TEXT_MAX } from '../lib/signatures.js';
+import {
+  getSignature,
+  saveSignature,
+  normalizeSignatureText,
+  SIGNATURE_TEXT_MAX,
+  getSignatureCollection,
+  saveSignatureCollection,
+  sanitizeSignatureHtml,
+  SIGNATURE_COUNT_MAX,
+} from '../lib/signatures.js';
+import { writeFile } from 'node:fs/promises';
 import { listApprovalAudit, recordApproval, APPROVAL_AUDIT_MAX_ENTRIES } from '../lib/approval-audit.js';
 
 const home = await mkdtemp(join(tmpdir(), 'dsh-flash-mail-mail-actions-'));
@@ -315,4 +325,88 @@ test('EWS MoveItem targets built-in folders and EmptyFolder empties Deleted Item
   assert.equal(calls.at(-1).action, 'EmptyFolder');
   assert.match(calls.at(-1).bodyXml, /DeleteType="HardDelete"/);
   assert.match(calls.at(-1).bodyXml, /DistinguishedFolderId Id="deleteditems"/);
+});
+
+test('version 2 signature collections are per-account, validated, sanitized and atomic', async () => {
+  const account = 'sig-v2-account';
+  const saved = await saveSignatureCollection(account, {
+    signatures: [
+      { id: 'sig_work', name: '工作签名', html: '<p onclick="bad()">你好<script>bad()</script><b>团队</b></p>', text: '你好\n团队' },
+      { id: 'sig_formal', name: '对外联络', html: '<p>Regards</p>', text: 'Regards' },
+    ],
+    defaults: { compose: 'sig_work', reply: 'sig_formal' },
+  });
+  assert.equal(saved.signatures.length, 2);
+  assert.equal(saved.defaults.compose, 'sig_work');
+  assert.equal(saved.defaults.reply, 'sig_formal');
+  assert.equal(saved.signatures[0].html.includes('script'), false);
+  assert.equal(saved.signatures[0].html.includes('onclick'), false);
+  assert.equal(saved.signatures[0].html.includes('<b>团队</b>'), true);
+  let got = await getSignatureCollection(account);
+  assert.equal(got.signatures[0].name, '工作签名');
+  assert.equal(got.defaults.compose, 'sig_work');
+  assert.equal(await getSignature(account), '你好\n团队');
+  assert.equal((await getSignatureCollection('another-account')).signatures.length, 0);
+
+  await assert.rejects(
+    () => saveSignatureCollection(account, { signatures: [{ name: 'A', text: 'a' }, { name: 'A', text: 'b' }], defaults: {} }),
+    (error) => error.code === 'MAIL_INVALID',
+  );
+  await assert.rejects(
+    () => saveSignatureCollection(account, { signatures: [{ name: 'A', text: 'a' }], defaults: { compose: 'missing', reply: '' } }),
+    (error) => error.code === 'MAIL_INVALID',
+  );
+  await assert.rejects(
+    () => saveSignatureCollection(account, { signatures: Array.from({ length: SIGNATURE_COUNT_MAX + 1 }, (_, i) => ({ name: `S${i}`, text: 'x' })), defaults: {} }),
+    (error) => error.code === 'MAIL_INVALID',
+  );
+  assert.equal((await getSignatureCollection(account)).signatures.length, 2, 'a rejected save leaves the stored collection intact');
+
+  const generated = await saveSignatureCollection('sig-v2-generated', {
+    signatures: [{ name: 'Generated', html: '<p>One</p>', text: 'One' }],
+    defaults: {},
+  });
+  assert.match(generated.signatures[0].id, /^sig_[A-Za-z0-9_-]{1,80}$/);
+  assert.equal(sanitizeSignatureHtml('<p>x</p><iframe src="x"></iframe>').includes('iframe'), false);
+
+  // Legacy plain-text save still maps to one new-mail default and stays readable.
+  assert.equal(await saveSignature('sig-v2-legacy-save', ' Legacy\r\nText '), 'Legacy\nText');
+  assert.equal(await getSignature('sig-v2-legacy-save'), 'Legacy\nText');
+});
+
+test('signature v2 API reads and saves a collection for a configured account', async () => {
+  const id = encodeURIComponent(me.email || me.id);
+  let response = await call('GET', `/dsh-flash-mail/api/signatures?account=${id}`);
+  assert.equal(response.statusCode, 200);
+  let body = json(response.body);
+  assert.equal(body.ok, true);
+  assert.ok(Array.isArray(body.signatures));
+  response = await call('POST', '/dsh-flash-mail/api/signatures/save', {
+    account: me.email,
+    signatures: [{ id: 'sig_api', name: 'API signature', html: '<p>API body</p>', text: 'API body' }],
+    defaults: { compose: 'sig_api', reply: 'sig_api' },
+  });
+  assert.equal(response.statusCode, 200);
+  body = json(response.body);
+  assert.equal(body.signatures[0].id, 'sig_api');
+  assert.equal(body.defaults.reply, 'sig_api');
+  response = await call('POST', '/dsh-flash-mail/api/signatures/save', {
+    account: me.email,
+    signatures: [{ id: 'sig_api', name: 'API signature', html: '<p>API body</p>', text: 'API body' }],
+    defaults: { compose: 'sig_api', reply: 'missing' },
+  });
+  assert.equal(response.statusCode, 400);
+});
+
+test('version 1 plain-text signature documents migrate to a single legacy signature', async () => {
+  const file = join(home, 'data', 'signatures.json');
+  await writeFile(file, JSON.stringify({ version: 1, accounts: { 'legacy-read-account': 'Old\r\nText' } }), 'utf8');
+  const collection = await getSignatureCollection('legacy-read-account');
+  assert.equal(collection.signatures.length, 1);
+  assert.equal(collection.signatures[0].id, 'legacy');
+  assert.equal(collection.signatures[0].name, '默认签名');
+  assert.equal(collection.signatures[0].text, 'Old\nText');
+  assert.equal(collection.signatures[0].html.includes('Old<br>Text'), true);
+  assert.equal(collection.defaults.compose, 'legacy');
+  assert.equal(collection.defaults.reply, '');
 });

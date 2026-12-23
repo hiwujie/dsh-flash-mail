@@ -136,6 +136,9 @@ test('the settings dialog exposes a validated, saved unread polling interval in 
   assert.equal(state.settings.unreadPollInput, '7');
   assert.equal(T.unreadPollStore.getSnapshot(), 7);
 
+  actions.setSettingsTab('other');
+  state = ui.getSnapshot();
+  assert.equal(state.settings.tab, 'other');
   let tree = T.SettingsPanel({ state });
   const input = findTreeNode(tree, (node) => node.type === 'input' && node.props?.type === 'number');
   assert.ok(input, 'the numeric interval input is rendered');
@@ -283,7 +286,8 @@ test('a failed settings load keeps the 5-minute default and a failed save keeps 
     assert.equal(state.settings.unreadPollMinutes, 5);
     assert.equal(T.unreadPollStore.getSnapshot(), 5);
     assert.equal(calls.filter((call) => call.method === 'POST').length, 1);
-    const tree = T.SettingsPanel({ state });
+    actions.setSettingsTab('other');
+    const tree = T.SettingsPanel({ state: ui.getSnapshot() });
     assert.ok(JSON.stringify(tree).includes(T.t('settings.saveFailed', { message: T.localizeError(state.settings.saveError) })));
     assert.equal(findTreeNode(tree, (node) => node.type === 'input' && node.props?.type === 'number').props.value, '8');
 

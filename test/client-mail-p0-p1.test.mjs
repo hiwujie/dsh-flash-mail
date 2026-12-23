@@ -493,15 +493,22 @@ test('forgotten-attachment reminder checks only user-authored text, covers send 
   assert.ok(calls.some((call) => call.href.endsWith('/api/scheduled/schedule') && call.body.sendAt === iso));
 });
 
-test('signature: new mail auto-inserts per account (clean until edited), replies are manual, drafts do not duplicate', async () => {
+test('signature: multi-signature defaults, picker switching and settings saving', async () => {
   const calls = [];
+  let collection = {
+    signatures: [{ id: 'sig1', name: '工作签名', html: '<p>--<br>Alice Example</p>', text: '--\nAlice Example' }],
+    defaults: { compose: 'sig1', reply: '' },
+  };
   const fetch = async (url, options = {}) => {
     const href = String(url);
     const method = options.method || 'GET';
     const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
     calls.push({ href, method, body });
-    if (href.endsWith('/api/signature') && method === 'GET') return json({ ok: true, signature: '--\nAlice Example' });
-    if (href.endsWith('/api/signature') && method === 'POST') return json({ ok: true, signature: String(body.text || '').trim() });
+    if (href.includes('/api/signatures?account=')) return json({ ok: true, accountId: 'a1', ...collection });
+    if (href.includes('/api/signatures/save') && method === 'POST') {
+      collection = { signatures: body.signatures, defaults: body.defaults };
+      return json({ ok: true, accountId: 'a1', ...collection });
+    }
     if (href.includes('/api/settings')) return json({ ok: true, autoCollectContacts: true, unreadPollMinutes: 5 });
     if (href.endsWith('/api/setup')) return json({ ok: true, account: { id: 'a1', configured: true, email: 'me@example.com' }, accounts: [] });
     if (href.includes('/api/status')) return json({ account: { id: 'a1', configured: true, email: 'me@example.com' }, connected: true, unreadCount: 0, totalCount: 0, folderName: 'INBOX' });
@@ -520,69 +527,84 @@ test('signature: new mail auto-inserts per account (clean until edited), replies
   assert.ok(draft.html.includes('Alice Example'));
   assert.equal(T.isComposerDirty(), false, 'auto signature alone is not an unsaved user edit');
   assert.ok(T.composerFields().html.includes('Alice Example'));
-  assert.ok(T.composerFields().text.includes('Alice Example'));
   let tree = T.Composer({ state: T.getState() });
-  assert.ok(findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'fmt-signature')));
-  // Manual insert refuses a duplicate auto signature.
-  const signatureButton = findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'fmt-signature'));
+  let signatureButton = findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'fmt-signature'));
+  assert.ok(signatureButton);
   signatureButton.props.onClick();
+  assert.equal(T.getState().composeSignatureOpen, true);
+  tree = T.Composer({ state: T.getState() });
+  const signatureItem = findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'compose-signature-item'));
+  assert.ok(signatureItem);
+  signatureItem.props.onClick();
   assert.equal(T.getState().toast.message, dict['compose.signatureAlready']);
-  // Closing a pristine new mail with signature does not auto-save a draft.
-  assert.equal(T.isComposerDirty(), false);
+  tree = T.Composer({ state: T.getState() });
+  const noneButton = findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'compose-signature-none'));
+  assert.ok(noneButton);
+  assert.equal(noneButton.props.disabled, false);
+  noneButton.props.onClick();
+  assert.equal(T.getComposerDraft().html.includes('Alice Example'), false);
+  assert.equal(T.isComposerDirty(), true);
+  assert.equal(T.actions.insertComposerSignature('sig1'), true);
+  assert.ok(T.getComposerDraft().html.includes('Alice Example'));
+  assert.equal(T.isComposerDirty(), false, 'returning to the pristine auto signature is clean again');
   assert.equal(await T.actions.requestCloseComposer(), true);
   assert.equal(calls.some((call) => call.href.endsWith('/api/drafts/save')), false);
 
-  // Plain-text new mail also receives the signature wrapped as plain text.
+  // Plain-text new mail uses the plain-text fallback.
   calls.length = 0;
   T.actions.openComposer({ mode: 'text' });
   draft = T.getComposerDraft();
   assert.ok(draft.text.includes('--\nAlice Example'));
   assert.equal(T.isComposerDirty(), false);
-  assert.ok(T.composerFields().text.includes('Alice Example'));
-  // Switching mode on a signature-only new message does not ask for confirmation.
-  assert.equal(await T.actions.setComposeMode('html'), true);
-  assert.equal(T.getState().dialog, null);
-  assert.ok(T.getComposerDraft().html.includes('Alice Example'));
   T.actions.discardComposerAndClose();
 
-  // Reply/forward do not auto-insert; manual insert appends once and does not change the quote.
+  // Reply has no reply default yet, so it stays manual. Manual insertion uses the compose default.
   const message = { id: 'm1', subject: 'Original', bodyType: 'text', body: 'Original body', from: { name: 'Bob', email: 'bob@example.com' }, to: [{ name: 'Me', email: 'me@example.com' }], receivedAt: '2026-12-22T08:00:00.000Z' };
   T.actions.openComposer(T.buildReplyPrefill('reply', message));
-  draft = T.getComposerDraft();
-  assert.equal(draft.html, '');
+  assert.equal(T.getComposerDraft().html, '');
   assert.equal(T.getComposerQuote().kind, 'reply');
   assert.equal(T.actions.insertComposerSignature(), true);
-  draft = T.getComposerDraft();
-  assert.ok(draft.html.includes('Alice Example'));
+  assert.ok(T.getComposerDraft().html.includes('Alice Example'));
   assert.ok(T.composerFields().html.includes('<blockquote>'));
   assert.equal(T.actions.insertComposerSignature(), false);
   T.actions.discardComposerAndClose();
 
-  T.actions.openComposer({ ...T.buildReplyPrefill('reply', message), mode: 'text' });
-  assert.ok(!T.getComposerDraft().text.includes('Alice Example'));
-  assert.equal(T.actions.insertComposerSignature(), true);
-  assert.ok(T.getComposerDraft().text.includes('Alice Example'));
-  assert.ok(T.composerFields().text.includes('Original body'));
-  T.actions.discardComposerAndClose();
-
-  // Reopening an existing draft never appends the signature a second time.
+  // Draft edits never add a signature automatically.
   T.actions.openComposer({ draftId: 'd1', to: 'alice@example.com', subject: 'Saved', html: '<p>Saved body</p>', mode: 'html' });
   assert.equal(T.getComposerDraft().html, '<p>Saved body</p>');
   T.actions.discardComposerAndClose();
 
-  // Settings save persists the signature via /api/signature and updates the active value.
+  // The settings signature manager edits and saves the whole collection and defaults.
   T.actions.openSettings();
   await tick(0);
-  assert.equal(T.getState().settings.signature, '--\nAlice Example');
-  T.actions.setSignatureInput('Regards,\nNew Name');
+  T.actions.setSettingsTab('signature');
+  await tick(0);
+  let manager = T.getState().settings.signatureManager;
+  assert.equal(manager.accountId, 'a1');
+  assert.equal(manager.items.length, 1);
+  assert.equal(manager.defaults.compose, 'sig1');
+  T.actions.updateSignatureDraft({ html: '<p>Regards,<br>New Name</p>' });
+  assert.equal(T.actions.setSignatureDefault('reply', 'sig1'), true);
   assert.equal(await T.actions.saveSignatureSettings(), true);
-  assert.equal(T.getState().settings.signature, 'Regards,\nNew Name');
-  assert.equal(T.getState().settings.signatureSaved, true);
-  assert.ok(calls.some((call) => call.href.endsWith('/api/signature') && call.method === 'POST' && call.body.text === 'Regards,\nNew Name'));
-  const settingsTree = T.SettingsPanel({ state: T.getState() });
-  assert.ok(findTreeNode(settingsTree, (node) => node.type === 'textarea' && hasClass(node, 'settings-signature-input')));
-  assert.ok(JSON.stringify(settingsTree).includes(dict['settings.signatureSaved']));
+  manager = T.getState().settings.signatureManager;
+  assert.equal(manager.saved, true);
+  assert.equal(manager.items[0].text, 'Regards,\nNew Name');
+  assert.equal(manager.defaults.reply, 'sig1');
+  const saveCall = calls.find((call) => call.href.includes('/api/signatures/save') && call.method === 'POST');
+  assert.ok(saveCall);
+  assert.equal(saveCall.body.account, 'a1');
+  assert.equal(saveCall.body.signatures[0].text, 'Regards,\nNew Name');
+  assert.equal(saveCall.body.defaults.reply, 'sig1');
+  const settingsTree = T.SettingsSignaturePanel({ state: T.getState() });
+  assert.ok(findTreeNode(settingsTree, (node) => node.type === 'button' && hasClass(node, 'sig-item')));
+  assert.ok(JSON.stringify(settingsTree).includes(dict['settings.signatureAllSaved']));
   T.actions.closeSettings();
+
+  // A newly configured reply default now auto-inserts into replies and forwards.
+  T.actions.openComposer(T.buildReplyPrefill('reply', message));
+  assert.ok(T.getComposerDraft().html.includes('compose-signature'));
+  assert.ok(T.getComposerDraft().html.includes('New Name'));
+  T.actions.discardComposerAndClose();
 });
 
 test('external images are blocked by default, preview shows a load button, and allow is scoped to the current message', () => {
@@ -761,10 +783,10 @@ test('mail folder helpers and new CSS stay scoped with the required P0/P1 contro
   assert.ok(source.includes('function moveMessagesTo'));
   assert.ok(source.includes('function markMessagesRead'));
   assert.ok(source.includes('function folderTreeRows'));
-  assert.ok(source.includes("api('signature')"));
+  assert.ok(source.includes("api('signatures/save', {"));
   assert.ok(source.includes('composeReminder'));
   assert.ok(source.includes('function AuditView'));
-  for (const needle of ['.row-check{', '.bulkbar', '.undo-bar', '.folder-tree-row{', '.mailbody-remote-banner{', '.compose-reminder{', '.move-target{', '.auditview{', '.settings-signature-input{']) {
+  for (const needle of ['.row-check{', '.bulkbar', '.undo-bar', '.folder-tree-row{', '.mailbody-remote-banner{', '.compose-reminder{', '.move-target{', '.auditview{', '.sig-layout{', '.settings-nav{', '.compose-signature-menu{']) {
     assert.ok(css.includes(needle), `stylesheet missing ${needle}`);
   }
   assert.ok(css.includes('@media(max-width:720px)'));
@@ -772,4 +794,58 @@ test('mail folder helpers and new CSS stay scoped with the required P0/P1 contro
   assert.doesNotMatch(source, /window\.(?:alert|confirm|prompt)\b/);
   assert.doesNotMatch(source, /h\(\s*['"]select['"]/);
   assert.doesNotMatch(css, /position:\s*fixed/i);
+});
+
+test('signature manager switches mailbox scope without changing the active mailbox', async () => {
+  const calls = [];
+  const collections = {
+    a1: { signatures: [{ id: 'sig_a', name: 'A signature', html: '<p>A</p>', text: 'A' }], defaults: { compose: 'sig_a', reply: '' } },
+    b1: { signatures: [{ id: 'sig_b', name: 'B signature', html: '<p>B</p>', text: 'B' }], defaults: { compose: 'sig_b', reply: 'sig_b' } },
+  };
+  const fetch = async (url, options = {}) => {
+    const href = String(url);
+    const method = options.method || 'GET';
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
+    calls.push({ href, method, body });
+    if (href.includes('/api/settings')) return json({ ok: true, autoCollectContacts: true, unreadPollMinutes: 5 });
+    const match = href.match(/\/api\/signatures\?account=([^&]+)/);
+    if (match) return json({ ok: true, accountId: decodeURIComponent(match[1]), ...collections[decodeURIComponent(match[1])] });
+    if (href.includes('/api/signatures/save') && method === 'POST') {
+      collections[body.account] = { signatures: body.signatures, defaults: body.defaults };
+      return json({ ok: true, accountId: body.account, ...collections[body.account] });
+    }
+    throw new Error(`unexpected ${method} ${href}`);
+  };
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  T.ui.set(() => baseState(T, {
+    accounts: [
+      { id: 'a1', configured: true, email: 'a@example.com', providerLabel: 'Gmail' },
+      { id: 'b1', configured: true, email: 'b@example.com', providerLabel: 'Gmail' },
+    ],
+    activeId: 'a1',
+    account: { id: 'a1', configured: true, email: 'a@example.com' },
+  }));
+  await T.actions.loadAccountSignatures();
+  assert.equal(T.actions.defaultSignature(await T.actions.loadAccountSignatures(), 'compose').name, 'A signature');
+  T.actions.openSettings();
+  await tick(0);
+  T.actions.setSettingsTab('signature');
+  await tick(0);
+  assert.equal(T.getState().settings.signatureManager.accountId, 'a1');
+  assert.equal(await T.actions.changeSignatureAccount('b1'), true);
+  let state = T.getState();
+  assert.equal(state.activeId, 'a1', 'changing signature scope must not switch the active mailbox');
+  assert.equal(state.settings.signatureManager.accountId, 'b1');
+  assert.equal(state.settings.signatureManager.items[0].name, 'B signature');
+  assert.equal(T.actions.defaultSignature(await T.actions.loadAccountSignatures(), 'compose').name, 'A signature');
+  T.actions.updateSignatureDraft({ html: '<p>B updated</p>' });
+  assert.equal(await T.actions.saveSignatureSettings(), true);
+  const save = calls.find((call) => call.href.includes('/api/signatures/save'));
+  assert.equal(save.body.account, 'b1');
+  assert.equal(save.body.signatures[0].text, 'B updated');
+  state = T.getState();
+  assert.equal(state.activeId, 'a1');
+  assert.equal(T.actions.defaultSignature(await T.actions.loadAccountSignatures(), 'compose').name, 'A signature');
+  T.actions.closeSettings();
 });

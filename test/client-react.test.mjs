@@ -237,6 +237,7 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'compose.more',
     'compose.needValidRecipient',
     'compose.noSignature',
+    'compose.noSignatureOption',
     'compose.pickerAddCount',
     'compose.pickerAlreadyAdded',
     'compose.pickerEmpty',
@@ -300,6 +301,7 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'compose.separatePartial',
     'compose.shortcutSendHint',
     'compose.signatureAlready',
+    'compose.signatureMenu',
     'compose.sourceExit',
     'compose.sourcePlaceholder',
     'compose.sourceView',
@@ -374,6 +376,7 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'dialog.emptyTrash',
     'dialog.emptyTrashBody',
     'dialog.emptyTrashTitle',
+    'dialog.save',
     'drafts.attachmentOne',
     'drafts.attachments',
     'drafts.bcc',
@@ -561,23 +564,97 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'scheduled.tooFar',
     'scheduled.tooSoon',
     'scheduled.total',
+    'settings.accountAdd',
     'settings.accountButton',
+    'settings.accountConnected',
+    'settings.accountCurrent',
+    'settings.accountEdit',
+    'settings.accountEmpty',
+    'settings.accountHint',
+    'settings.accountNote',
     'settings.accountSection',
     'settings.accountSummary',
+    'settings.accountTitle',
     'settings.autoCollect',
     'settings.autoCollectHint',
+    'settings.currentMailbox',
     'settings.loadFailed',
     'settings.loading',
+    'settings.navLabel',
+    'settings.otherHint',
     'settings.saveFailed',
     'settings.saved',
     'settings.saving',
+    'settings.signatureAccountLabel',
+    'settings.signatureAlignCenter',
+    'settings.signatureAlignLeft',
+    'settings.signatureAlignRight',
+    'settings.signatureAllSaved',
+    'settings.signatureBulletList',
+    'settings.signatureColorBody',
+    'settings.signatureColorInvalid',
+    'settings.signatureColorTitle',
+    'settings.signatureCreate',
+    'settings.signatureDefaultNewMail',
+    'settings.signatureDefaultNone',
+    'settings.signatureDefaultReply',
+    'settings.signatureDefaultTag',
+    'settings.signatureDefaultsHint',
+    'settings.signatureDefaultsNote',
+    'settings.signatureDefaultsTitle',
+    'settings.signatureDelete',
+    'settings.signatureDeleteBody',
+    'settings.signatureDeleteConfirm',
+    'settings.signatureDeleteTitle',
+    'settings.signatureDiscard',
+    'settings.signatureDiscardBody',
+    'settings.signatureDiscardTitle',
+    'settings.signatureEditHint',
+    'settings.signatureEditor',
+    'settings.signatureEmptyHint',
+    'settings.signatureEmptyTitle',
     'settings.signatureFailed',
+    'settings.signatureFont',
+    'settings.signatureFontDeng',
+    'settings.signatureFontSong',
+    'settings.signatureFontYahei',
     'settings.signatureHint',
     'settings.signatureLabel',
+    'settings.signatureLink',
+    'settings.signatureListTitle',
+    'settings.signatureLoadFailed',
+    'settings.signatureLoading',
+    'settings.signatureNameDuplicate',
+    'settings.signatureNamePlaceholder',
+    'settings.signatureNameRequired',
+    'settings.signatureNameTooLong',
+    'settings.signatureNew',
+    'settings.signatureNewBody',
+    'settings.signatureNewName',
+    'settings.signatureNewTitle',
+    'settings.signatureNoDefault',
+    'settings.signatureNoSignatures',
+    'settings.signatureNumberedList',
     'settings.signaturePlaceholder',
+    'settings.signatureRename',
+    'settings.signatureRenameBody',
+    'settings.signatureRenameTitle',
+    'settings.signatureRestore',
     'settings.signatureSave',
+    'settings.signatureSaveAll',
+    'settings.signatureSaveFailed',
     'settings.signatureSaved',
+    'settings.signatureSize',
+    'settings.signatureSourceEditor',
+    'settings.signatureTextColor',
+    'settings.signatureTitle',
     'settings.signatureTooLong',
+    'settings.signatureToolbar',
+    'settings.signatureUnsaved',
+    'settings.tabAccount',
+    'settings.tabListLabel',
+    'settings.tabOther',
+    'settings.tabSignature',
     'settings.title',
     'settings.unreadPollHint',
     'settings.unreadPollInvalid',
@@ -1149,16 +1226,17 @@ test('contacts, editor, settings and autocomplete markup expose accessible contr
   assert.ok(saveButton);
   assert.deepEqual(saveButton.children, [dict['contacts.save']]);
 
-  const settingsTree = T.SettingsPanel({ state });
-  const offSwitch = findTreeNode(settingsTree, (node) => node.props?.role === 'switch');
+  const otherTree = T.SettingsPanel({ state: { ...state, settings: { ...state.settings, tab: 'other' } } });
+  const offSwitch = findTreeNode(otherTree, (node) => node.props?.role === 'switch');
   assert.ok(offSwitch);
   assert.equal(offSwitch.props['aria-checked'], 'false');
   assert.equal(offSwitch.props['aria-labelledby'], 'dsh-flash-mail-auto-collect-label');
   assert.equal(offSwitch.props.disabled, false);
-  assert.ok(findTreeNode(settingsTree, (node) => node.type === 'button' && node.children.includes(dict['settings.accountButton'])));
-  assert.ok(findTreeNode(settingsTree, (node) => node.type === 'button' && node.children.includes(dict['account.add'])));
+  const accountTree = T.SettingsPanel({ state: { ...state, accounts: [{ id: 'a1', configured: true, email: 'user@example.com', providerLabel: 'Gmail' }], activeId: 'a1', settings: { ...state.settings, tab: 'account' } } });
+  assert.ok(findTreeNode(accountTree, (node) => node.type === 'button' && JSON.stringify(node.children).includes(dict['settings.accountEdit'])));
+  assert.ok(findTreeNode(accountTree, (node) => node.type === 'button' && JSON.stringify(node.children).includes(dict['settings.accountAdd'])));
 
-  const onTree = T.SettingsPanel({ state: { ...state, settings: { ...state.settings, autoCollectContacts: true } } });
+  const onTree = T.SettingsPanel({ state: { ...state, settings: { ...state.settings, tab: 'other', autoCollectContacts: true } } });
   const onSwitch = findTreeNode(onTree, (node) => node.props?.role === 'switch');
   assert.equal(onSwitch.props['aria-checked'], 'true');
   assert.match(String(onSwitch.props.className), /\bon\b/);
@@ -1215,7 +1293,7 @@ test('contacts, editor, settings and autocomplete markup expose accessible contr
   assert.equal(findTreeNode(emptyTree, (node) => node.props?.role === 'option'), null);
   assert.ok(findTreeNode(emptyTree, (node) => node.props?.className === 'suggest-note' && node.children.includes(dict['contacts.suggestEmpty'])));
 
-  assert.equal(findTreeNode(settingsTree, (node) => node.type === 'select'), null);
+  assert.equal(findTreeNode(otherTree, (node) => node.type === 'select'), null);
   assert.equal(findTreeNode(view, (node) => node.type === 'select'), null);
   assert.equal(findTreeNode(recipientTree, (node) => node.type === 'select'), null);
 });

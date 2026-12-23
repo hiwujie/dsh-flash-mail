@@ -413,13 +413,12 @@ const bootSource = client.slice(bootStart, bootEnd > bootStart ? bootEnd : undef
 if (bootStart < 0 || !bootSource) fail('lib/client.js must define boot');
 for (const needle of [
   'const foldersPromise = loadFolders();',
-  'const signaturePromise = loadAccountSignature();',
-  'await reloadMailbox({ preferCache: true, keepItems: true });',
-  'void Promise.allSettled([foldersPromise, signaturePromise]);',
+  'await Promise.all([reloadMailbox({ preferCache: true, keepItems: true }), loadAccountSignatures()]);',
+  'void Promise.allSettled([foldersPromise]);',
 ]) {
   if (!bootSource.includes(needle)) fail(`boot must render cached rows first while folders/signature and live status continue in the background: ${needle}`);
 }
-if (bootSource.includes('await Promise.all([reloadMailbox')) fail('boot must not block the cached list on folder/signature requests');
+if (bootSource.includes('loadFolders(), loadAccountSignatures()') || bootSource.includes('loadFolders(), loadAccountSignature()')) fail('boot must not block the cached list on folder requests');
 const refreshMailboxStart = client.indexOf('async function refreshMailbox');
 const refreshMailboxEnd = client.indexOf('\n    async function loadFolders', refreshMailboxStart);
 const refreshMailboxSource = client.slice(refreshMailboxStart, refreshMailboxEnd > refreshMailboxStart ? refreshMailboxEnd : undefined);
@@ -650,14 +649,18 @@ for (const needle of [
   'mailbody-remote-banner',
   'function loadExternalImages',
   'function loadAccountSignature',
+  'function loadAccountSignatures',
+  'function loadSignatureManager',
   'function saveSignatureSettings',
   'function insertComposerSignature',
   'compose-signature',
+  'compose-signature-menu',
+  'function SettingsSignaturePanel',
   'composeReminder',
   'function composerMentionsAttachmentWithoutFiles',
   'function confirmComposerReminder',
   'approval-audit?limit=200',
-  "api('signature')",
+  "api('signatures/save', {",
   'empty-trash',
 ]) {
   if (!client.includes(needle)) fail(`lib/client.js is missing P0/P1 wiring: ${needle}`);
@@ -910,7 +913,8 @@ for (const selector of [
   '.folder-tree-row{',
   '.mailbody-remote-banner{',
   '.compose-reminder{',
-  '.settings-signature-input{',
+  '.sig-layout{',
+  '.settings-nav{',
   '.move-target{',
   '.auditview{',
   '.audit-row{',

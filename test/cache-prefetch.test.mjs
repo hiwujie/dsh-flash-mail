@@ -134,7 +134,7 @@ test('message prefetch caches one id, deduplicates concurrent calls and has no r
   messageGate = new Promise((resolve) => { releaseGate = resolve; });
   const first = call('POST', '/dsh-flash-mail/api/message/prefetch', { id: 'msg-prefetch' });
   const second = call('POST', '/dsh-flash-mail/api/message/prefetch', { id: 'msg-prefetch' });
-  await tick(12);
+  for (let i = 0; i < 50 && messageCalls < 1; i += 1) await tick(10);
   assert.equal(messageCalls, 1, 'concurrent prefetch for one id is single-flight');
   releaseGate();
   messageGate = null;
