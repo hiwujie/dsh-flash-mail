@@ -1,6 +1,6 @@
 {
   "name": "dsh-flash-mail",
-  "version": "0.3.0",
+  "version": "0.8.0",
   "description": "Exchange (EWS) and IMAP/SMTP mailbox for DeepSeek Harness: provider presets, multiple accounts, sidebar client and agent CLI.",
   "license": "AGPL-3.0-only",
   "author": {

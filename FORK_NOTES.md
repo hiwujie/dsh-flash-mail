@@ -82,7 +82,7 @@ npm pack --dry-run  # 确认实际打包文件
 
 `dsh-flash-mail@0.3.0` 已于 2026-12-21 发布到 npm；Trusted Publishing 已配置（npm 包 → Trusted Publisher：GitHub Actions，仓库 `hiwujie/dsh-flash-mail`，workflow 文件 `publish.yml`，允许 publish）。以后发版走 GitHub Actions 的 OIDC 发布，不需要 `NPM_TOKEN`：
 
-1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `0.3.0`），`npm run check` 确认通过。
+1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `0.8.0`），`npm run check` 确认通过。
 2. 提交并推送 `main`。
 3. 打 tag 并推送：`git tag vX.Y.Z && git push origin main --tags`。
 4. 在 GitHub 创建并发布对应的 Release（tag 选 `vX.Y.Z`）。`.github/workflows/publish.yml` 会校验 tag 与 `package.json` 版本一致，然后 `npm ci` + `npm publish`（OIDC 换取发布权限，自动生成 provenance）。
