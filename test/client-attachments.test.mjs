@@ -55,7 +55,7 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   assert.equal(find(block, (node) => String(node.props?.className || '').includes('attach-title')), null);
   const row = find(block, (node) => node.props?.className === 'attach-row');
   assert.ok(row);
-  assert.deepEqual(row.children.filter(Boolean).map((node) => node.props?.className), ['attach-list', 'btn attach-download-all']);
+  assert.deepEqual(row.children.filter(Boolean).map((node) => node.props?.className), ['btn attach-download-all', 'attach-list']);
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
   assert.equal(all.props.title, T.t('reader.downloadingAll'));
