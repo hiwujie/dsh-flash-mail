@@ -784,18 +784,40 @@ for (const selector of [
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing UI polish rule: ${selector}`);
 }
 // Pinned attachment shelf and one-click Download all.
-for (const needle of ['function downloadAllAttachments', "t('reader.downloadAll')", 'attach-download-all', "t('reader.attachmentHeading',", 'h(Attachments, { message, states: state.attachmentStates || {}, allBusy: Boolean(state.attachmentAllBusy) })']) {
+for (const needle of ['function downloadAllAttachments', "t('reader.downloadAllN', { count: files.length })", 'attach-download-all', 'h(Attachments, { message, states: state.attachmentStates || {}, allBusy: Boolean(state.attachmentAllBusy) })']) {
   if (!client.includes(needle)) fail(`lib/client.js is missing attachment shelf wiring: ${needle}`);
 }
 for (const selector of [
   '.reader .attach-block{flex:none;margin:0;',
   'max-height:min(230px,40vh)',
-  '.reader .attach-download-all{margin-left:auto;padding:4px 9px;font-size:11px}',
+  '.reader .attach-download-all{margin-left:0;padding:6px 12px;font-size:12px;gap:6px}',
   '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing pinned attachment rule: ${selector}`);
 }
 if (!exists('test/client-attachments.test.mjs')) fail('missing test/client-attachments.test.mjs');
+// Per-mailbox AI workspace: directory + DSH registration title + session membership.
+for (const needle of ['function ensureMailboxWorkspace', 'function assistantSessionInWorkspace', "api(`workspace?account=${encodeURIComponent(key)}`)", 'workspace?.workspaceId', "workspaces.rename(workspaceId, title)"]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing mailbox workspace wiring: ${needle}`);
+}
+if (!client.includes('assistantSessionInWorkspace(sessions, workspace, candidate)')) {
+  fail('assistant session reuse must require membership in the mailbox workspace');
+}
+if (!client.includes('workspaceId, agentPreset: \'standard\'')) {
+  fail('assistant sessions must be created with the mailbox workspaceId');
+}
+for (const [file, needles] of [
+  ['lib/workspace.js', ['prepareMailboxWorkspace', "join(homeDirectory(), 'workspaces')", "title: email || folder"]],
+  ['lib/service.js', ['async mailboxWorkspace(', 'prepareMailboxWorkspace(account)']],
+  ['lib/api.js', ["route === '/api/workspace'", 'service.mailboxWorkspace']],
+]) {
+  if (!exists(file)) fail(`missing ${file}`);
+  const source = read(file);
+  for (const needle of needles) if (!source.includes(needle)) fail(`${file} is missing mailbox workspace wiring: ${needle}`);
+}
+for (const file of ['test/mail-workspace.test.mjs', 'test/client-chat.test.mjs']) {
+  if (!exists(file)) fail(`missing ${file}`);
+}
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');

@@ -804,3 +804,95 @@ test('chat copy is present in both embedded dictionaries, package.json declares 
   assert.doesNotMatch(source, /postMessage/);
   assert.doesNotMatch(source, /shell\.bottom/);
 });
+
+test('mail assistant sessions are created in a workspace named after the active mailbox', async () => {
+  const fetchCalls = [];
+  const fetch = async (url) => {
+    fetchCalls.push(String(url));
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ ok: true, workspace: { path: 'C:\Mail Workspaces\littlebed@163.com', title: 'littlebed@163.com', folder: 'littlebed@163.com', accountId: 'acc-ws' }, email: 'littlebed@163.com' }),
+    };
+  };
+  const wsCalls = { create: [], rename: [], items: [] };
+  const workspaces = {
+    list: { getSnapshot: () => ({ phase: 'ready', items: wsCalls.items }) },
+    async create({ path }) {
+      wsCalls.create.push(path);
+      const ws = { workspaceId: 'ws-mail', path, title: 'workspaces', sessionIds: [] };
+      wsCalls.items.push(ws);
+      return { ...ws, sessionIds: [] };
+    },
+    async rename(id, title) {
+      wsCalls.rename.push([id, title]);
+      const ws = wsCalls.items.find((item) => item.workspaceId === id);
+      if (ws) ws.title = title;
+      return { ...(ws || {}), title };
+    },
+  };
+  const fake = createFakeSessions({ createImpl: async (opts, count, ids) => {
+    const id = `sess-${count}`;
+    ids.push(id);
+    const ws = wsCalls.items.find((item) => item.workspaceId === opts.workspaceId);
+    if (ws) ws.sessionIds.push(id);
+    return id;
+  } });
+  const uiWorkspace = createFakeUiWorkspace();
+  const storage = createStorage();
+  const { plugin } = loadPlugin({ services: { sessions: fake.sessions, uiWorkspace, workspaces }, storage, fetch });
+  const T = plugin.__test;
+  T.ui.set((prev) => ({ ...prev, account: { id: 'acc-ws', configured: true, email: 'littlebed@163.com', provider: '163', providerLabel: '163 邮箱' }, accounts: [{ id: 'acc-ws', configured: true, email: 'littlebed@163.com' }], activeId: 'acc-ws' }));
+  const created = await T.actions.ensureAssistantSession();
+  assert.equal(created, 'sess-1');
+  assert.equal(fetchCalls.length, 1);
+  assert.match(fetchCalls[0], /workspace\?account=acc-ws/);
+  assert.deepEqual(wsCalls.create, ['C:\Mail Workspaces\littlebed@163.com']);
+  assert.deepEqual(wsCalls.rename, [['ws-mail', 'littlebed@163.com']]);
+  assert.equal(fake.calls.create.length, 1);
+  assert.equal(fake.calls.create[0].workspaceId, 'ws-mail');
+  assert.equal(fake.calls.create[0].agentPreset, 'standard');
+  assert.deepEqual(wsCalls.items[0].sessionIds, ['sess-1']);
+  assert.equal(T.getState().chatSessionId, 'sess-1');
+  assert.equal(T.actions.openAssistantInMain(), true);
+  assert.deepEqual(uiWorkspace.calls.openSession, ['sess-1']);
+
+  // Reuse the workspace-bound session without re-registering or duplicating it.
+  T.ui.set((prev) => ({ ...prev, chatSessionId: '' }));
+  const reused = await T.actions.ensureAssistantSession();
+  assert.equal(reused, 'sess-1');
+  assert.equal(wsCalls.create.length, 1);
+  assert.equal(fake.calls.create.length, 1);
+
+  // Fallback/guide starts explicitly pass the mailbox workspace.
+  T.ui.set((prev) => ({ ...prev, chatDraft: 'Draft prompt' }));
+  assert.equal(T.actions.openChatPromptInMain(), true);
+  await tick(0);
+  assert.equal(uiWorkspace.calls.startSession.at(-1).workspaceId, 'ws-mail');
+  assert.equal(uiWorkspace.calls.startSession.at(-1).options.prompt, 'Draft prompt');
+  T.ui.set((prev) => ({ ...prev, chatNativeReady: true }));
+  assert.equal(T.actions.applyChatGuide('chat.guideSummary'), true);
+  await tick(0);
+  assert.equal(uiWorkspace.calls.startSession.at(-1).workspaceId, 'ws-mail');
+  assert.equal(uiWorkspace.calls.startSession.at(-1).options.prompt, T.t('chat.guideSummary'));
+});
+
+test('an old ungrouped mail assistant session is not reused once a mailbox workspace exists', async () => {
+  const fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, workspace: { path: 'C:\Mail Workspaces\littlebed@163.com', title: 'littlebed@163.com' } }) });
+  const wsCalls = { create: [], rename: [], items: [] };
+  const workspaces = {
+    list: { getSnapshot: () => ({ phase: 'ready', items: wsCalls.items }) },
+    async create({ path }) { wsCalls.create.push(path); const ws = { workspaceId: 'ws-mail', path, title: 'littlebed@163.com', sessionIds: [] }; wsCalls.items.push(ws); return ws; },
+    async rename() {},
+  };
+  const fake = createFakeSessions({ aliveIds: ['sess-old'], createImpl: async (opts, count, ids) => { const id = `sess-${count}`; ids.push(id); wsCalls.items[0]?.sessionIds.push(id); return id; } });
+  const storage = createStorage({ 'dsh-flash-mail:assistant-session:v1': 'sess-old' });
+  const { plugin } = loadPlugin({ services: { sessions: fake.sessions, workspaces }, storage, fetch });
+  const T = plugin.__test;
+  T.ui.set((prev) => ({ ...prev, account: { id: 'acc-ws', configured: true, email: 'littlebed@163.com', provider: '163' }, accounts: [{ id: 'acc-ws', configured: true, email: 'littlebed@163.com' }], activeId: 'acc-ws' }));
+  const created = await T.actions.ensureAssistantSession();
+  assert.notEqual(created, 'sess-old');
+  assert.equal(fake.calls.create.length, 1);
+  assert.equal(fake.calls.create[0].workspaceId, 'ws-mail');
+  assert.equal(storage.getItem('dsh-flash-mail:assistant-session:v1'), created);
+});

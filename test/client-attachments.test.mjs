@@ -50,7 +50,7 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   assert.ok(bodyIndex > attachIndex, 'attachment shelf is a sibling before the scrolling readerbody');
   const block = T.Attachments({ message, states: {}, allBusy: true });
   assert.equal(JSON.stringify(block).includes('点击下载'), false);
-  assert.ok(textOf(block).includes('2 attachments'));
+  assert.equal(T.t('reader.downloadAllN', { count: 2 }), 'Download all 2 attachment(s)');
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
   assert.ok(textOf(all).includes(T.t('reader.downloadingAll')));
@@ -59,11 +59,10 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   for (const needle of [
     '.reader .attach-block{flex:none;margin:0;',
     'max-height:min(230px,40vh)',
-    '.reader .attach-download-all{margin-left:auto;padding:4px 9px;font-size:11px}',
+    '.reader .attach-download-all{margin-left:0;padding:6px 12px;font-size:12px;gap:6px}',
     '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
   ]) assert.ok(css.includes(needle), `attachment CSS missing ${needle}`);
-  assert.equal(T.dictionaries.zh['reader.downloadAll'], '一键下载全部');
-  assert.equal(T.dictionaries.zh['reader.attachmentHeading'], '附件 {count} 个');
+  assert.equal(T.dictionaries.zh['reader.downloadAllN'], '一键下载全部{count}个附件');
 });
 
 test('one click downloads every attachment sequentially, summarizes success and resets bulk busy', async () => {
@@ -83,7 +82,7 @@ test('one click downloads every attachment sequentially, summarizes success and 
   const block = T.Attachments({ message, states: T.getState().attachmentStates, allBusy: false });
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
-  assert.equal(textOf(all).includes(T.t('reader.downloadAll')), true);
+  assert.equal(textOf(all).includes(T.t('reader.downloadAllN', { count: 2 })), true);
   all.props.onClick();
   for (let index = 0; index < 120 && (T.getState().attachmentAllBusy || clicks.length < 2); index += 1) await tick(5);
   assert.equal(calls.length, 2);
