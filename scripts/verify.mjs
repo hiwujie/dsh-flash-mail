@@ -142,7 +142,7 @@ if (!new RegExp(`^\\s*name:\\s*['"]?${escapedName}['"]?\\s*$`, 'm').test(patch))
   fail(`cordis.patch.yml must reference ${manifest.name}`);
 }
 
-const client = read('lib/client.js');
+const client = read('lib/client.js').split(String.fromCharCode(13)).join('');
 const registration = /id:\s*'([^']+)'/.exec(client)?.[1];
 if (registration !== manifest.name) fail(`client module id must equal ${manifest.name}, found ${registration}`);
 
@@ -899,7 +899,6 @@ if (!/\.dsh-flash-mail-root \.folder-tag\{[^}]*color:var\(--dsw-alias-label-tert
 for (const [label, pattern] of [
   ['.readerbody', /\.dsh-flash-mail-root \.readerbody\{[^}]*font-size:14px/],
   ['.btn', /\.dsh-flash-mail-root \.btn\{[^}]*font-size:13px/],
-  ['.brand h1', /\.dsh-flash-mail-root \.brand h1\{font-size:16px/],
   ['.small', /\.dsh-flash-mail-root \.small\{font-size:11px/],
 ]) {
   if (!pattern.test(reactCss)) fail(`public/mail-react.css is missing the ${label} typography rule`);

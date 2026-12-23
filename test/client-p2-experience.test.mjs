@@ -260,3 +260,39 @@ test('one-click Mark as spam moves to the server Junk folder, hides for POP3 and
   T.ui.set((prev) => ({ ...prev, account, folders: { ...folders, items: [{ path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' }] } }));
   assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam')), null);
 });
+
+test('Topbar has no mail title, places Receive then Compose immediately after the + button, and labels AI as AI协助', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  T.ui.set(() => baseState(T, { view: 'mail', pending: { ...T.getState().pending, receive: false }, chatOpen: false }));
+  const tree = T.Topbar({ state: T.getState() });
+  assert.equal(tree.type, 'header');
+  const children = (Array.isArray(tree.children) ? tree.children : [tree.children]).filter(Boolean);
+  const classOf = (node) => String(node?.props?.className || '');
+  const brand = children.find((node) => classOf(node) === 'brand');
+  assert.ok(brand);
+  assert.equal(find(brand, (node) => node.type === 'h1'), null, 'brand text 邮件 is removed');
+  const order = [];
+  walk(tree, (node) => {
+    if (node.type === 'button') {
+      const cls = classOf(node);
+      if (cls.includes('account-add')) order.push('plus');
+      else if (cls.includes('receive-main')) order.push('receive');
+      else if (JSON.stringify(node.children || '').includes(T.t('topbar.compose'))) order.push('compose');
+      else if (cls.includes('ai-toggle')) order.push('ai');
+    }
+    if (classOf(node) === 'search') order.push('search');
+  });
+  assert.deepEqual(order.slice(0, 4), ['plus', 'receive', 'compose', 'search']);
+  assert.equal(order.indexOf('ai') > order.indexOf('search'), true);
+  const ai = find(tree, (node) => node.type === 'button' && classOf(node).includes('ai-toggle'));
+  assert.ok(JSON.stringify(ai.children || '').includes('AI Assist'));
+  assert.equal(T.dictionaries.en['chat.label'], 'AI Assist');
+  assert.equal(T.dictionaries.zh['chat.label'], 'AI协助');
+  // The two moved actions are DOM siblings after the account switch, before the flexible spacer/search.
+  const direct = children.map(classOf);
+  const accountIndex = direct.indexOf('accountswitch');
+  const receiveIndex = direct.indexOf('receive-split');
+  const composeIndex = direct.findIndex((name, index) => index > receiveIndex && name.startsWith('btn'));
+  assert.ok(accountIndex >= 0 && accountIndex < receiveIndex);
+  assert.equal(composeIndex, receiveIndex + 1, 'Compose follows Receive directly in the topbar flex group');
+});

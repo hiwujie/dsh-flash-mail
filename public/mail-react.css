@@ -49,7 +49,6 @@
 .dsh-flash-mail-root .brand{display:flex;align-items:center;gap:11px;min-width:0}
 .dsh-flash-mail-root .brandmark{width:34px;height:34px;border-radius:9px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-state-business-primary);display:grid;place-items:center;flex-shrink:0}
 .dsh-flash-mail-root .brandmark svg{width:19px;height:19px}
-.dsh-flash-mail-root .brand h1{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0}
 .dsh-flash-mail-root .topbar .grow{flex:1}
 .dsh-flash-mail-root .search{display:flex;align-items:center;gap:7px;border:1px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-base);border-radius:7px;padding:6px 10px;width:clamp(300px,26vw,380px);color:var(--dsw-alias-label-tertiary);transition:border-color .15s,box-shadow .15s}
 .dsh-flash-mail-root .search:focus-within{border-color:var(--dsw-alias-state-business-primary);box-shadow:0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent)}

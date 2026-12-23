@@ -837,7 +837,7 @@ test('public/mail-react.css is fully scoped and uses Host semantic tokens and ty
   assert.match(css, /\.dsh-flash-mail-root \.btn\{[^}]*font-size:13px/);
   assert.match(css, /\.dsh-flash-mail-root \.input\{[^}]*font-size:13px/);
   assert.match(css, /\.dsh-flash-mail-root \.navitem\{[^}]*font-size:13px/);
-  assert.match(css, /\.dsh-flash-mail-root \.brand h1\{font-size:16px/);
+  assert.equal(css.includes('.brand h1'), false, 'topbar brand title is intentionally removed');
   assert.doesNotMatch(css, /font-size:(?:9|10|15|17|18)px/);
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
   assert.equal(/PingFang|Microsoft YaHei|ui-monospace|SFMono/.test(css), false);

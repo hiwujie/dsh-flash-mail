@@ -263,12 +263,12 @@ test('connectionStatus and the topbar dot expose connected, disconnected and unk
   const markIndex = accountButton.children.findIndex((child) => hasClass(child, 'switchmark'));
   assert.ok(dotIndex >= 0 && markIndex > dotIndex, 'the dot sits at the far-left of the account switch button');
 
-  // The topbar brand keeps only icon + title, and the project star control is gone.
+  // The topbar brand keeps only its icon (no 邮件 title), and the project star control is gone.
   const brand = findTreeNode(tree, (node) => node.type === 'div' && node.props?.className === 'brand');
   assert.ok(brand);
   assert.ok(findTreeNode(brand, (node) => hasClass(node, 'brandmark')));
   assert.equal(findAllTreeNodes(brand, (node) => node.type === 'p').length, 0);
-  assert.equal(findAllTreeNodes(brand, (node) => node.type === 'h1').length, 1);
+  assert.equal(findAllTreeNodes(brand, (node) => node.type === 'h1').length, 0);
   assert.equal(JSON.stringify(brand).includes('IMAP'), false);
   assert.equal(findAllTreeNodes(tree, (node) => node.type === 'button' && node.props?.title === dict['star.button']).length, 0);
   assert.equal(findAllTreeNodes(tree, (node) => node.type === 'button' && hasClass(node, 'iconbtn') && hasClass(node, 'star')).length, 0);
