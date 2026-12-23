@@ -186,3 +186,77 @@ test('setup validates and renders OAuth2 (Gmail) and POP3 configuration fields',
   assert.ok(find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('setup-oauth-start')));
   assert.equal(find(tree, (node) => node.type === 'input' && node.props?.type === 'password' && node.props?.value === undefined && node.props?.placeholder === T.t('setup.passwordPlaceholder')), null);
 });
+
+test('UI polish: single reading primary, compact rows without preview, text mark-all label and stronger resize-safe styles', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  T.ui.set(() => baseState(T, { selectedId: 'm1' }));
+  let top = T.Topbar({ state: T.getState() });
+  const receiveBtn = find(top, (node) => node.type === 'button' && String(node.props?.className || '').includes('receive-main'));
+  assert.ok(receiveBtn);
+  assert.equal(receiveBtn.props.className.includes('primary'), false);
+  let composeBtn = find(top, (node) => node.type === 'button' && JSON.stringify(node.children || '').includes(T.t('topbar.compose')));
+  assert.ok(composeBtn);
+  assert.equal(composeBtn.props.className.includes('primary'), false, 'reading mode leaves Reply as the primary action');
+  T.ui.set((prev) => ({ ...prev, selectedId: '' }));
+  top = T.Topbar({ state: T.getState() });
+  composeBtn = find(top, (node) => node.type === 'button' && JSON.stringify(node.children || '').includes(T.t('topbar.compose')));
+  assert.ok(composeBtn.props.className.includes('primary'), 'New mail is primary when no message is open');
+  const withPreview = T.MessageRow({ item: { id: 'm1', subject: 'S', from: { email: 'a@example.com' }, isRead: true, preview: 'preview text' } });
+  assert.ok(String(withPreview.props.className).includes('has-snippet'));
+  const noPreview = T.MessageRow({ item: { id: 'm2', subject: 'S', from: { email: 'a@example.com' }, isRead: true, preview: '' } });
+  assert.equal(String(noPreview.props.className).includes('has-snippet'), false);
+  T.ui.set((prev) => ({ ...prev, view: 'mail', folder: 'inbox', items: [], unconfiguredNotice: '' }));
+  const list = T.ListPane({ state: T.getState() });
+  assert.ok(find(list, (node) => node.type === 'button' && String(node.props?.className || '').includes('mark-all-read')));
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  for (const needle of ['function normalizeIncomingHtml', 'normalizeIncomingHtml(template.content)', 'has-snippet', 'if (!state.hasMore && !state.loading && !state.loadingMore) return null;', "className: 'btn mark-all-read'", "t('list.markAllReadShort')", "h('span', { className: 'spacer' })"]) {
+    assert.ok(source.includes(needle), `client missing UI polish wiring: ${needle}`);
+  }
+  const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
+  for (const needle of [
+    '.readerbody .mailbody{width:100%;max-width:680px;margin:0 auto}',
+    '.mailbody p{margin:0 0 16px}',
+    '.mailbody small, .dsh-flash-mail-root .mailbody font{font-size:inherit}',
+    '.row:not(.has-snippet){padding-top:10px;padding-bottom:10px}',
+    '.readerfoot .btn.danger{margin-left:16px}',
+    '.listpane{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--dsw-alias-border-l3)',
+    'width:clamp(300px,26vw,380px)',
+    '.utility-dock{flex:0 1 auto;max-height:100%;overflow-y:auto',
+  ]) assert.ok(css.includes(needle), `CSS missing UI polish rule: ${needle}`);
+});
+
+test('one-click Mark as spam moves to the server Junk folder, hides for POP3 and reports a specific toast', async () => {
+  const calls = [];
+  const T = loadPlugin(async (url, options = {}) => {
+    const href = String(url);
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
+    calls.push({ href, method: options.method || 'GET', body });
+    if (href.includes('/api/move')) return json({ ok: true, id: 'm-junk' });
+    if (href.includes('/api/status')) return json({ ok: true, connected: false, unreadCount: 0, account: { id: 'a1', configured: true, email: 'me@example.com' } });
+    if (href.includes('/api/folders')) return json({ ok: true, folders: [], delimiter: '/' });
+    if (href.includes('/api/unread')) return json({ ok: true, unreadCount: 0 });
+    return json({ ok: true });
+  });
+  const account = { id: 'a1', configured: true, email: 'me@example.com', provider: 'gmail', providerLabel: 'Gmail' };
+  const msg = { id: 'm1', subject: 'Suspicious', from: { name: 'Sender', email: 'sender@example.com' }, receivedAt: '2026-12-22T10:00:00Z', isRead: true, isStarred: false, bodyType: 'TEXT', body: 'Hi', attachments: [] };
+  const folders = { ...T.getState().folders, loaded: true, supported: true, delimiter: '/', items: [
+    { path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' },
+    { path: '[Gmail]/Spam', name: 'Spam', specialUse: '\Junk' },
+  ] };
+  T.ui.set(() => baseState(T, { account, folders, items: [msg], total: 1, selectedId: 'm1', message: msg, reading: true }));
+  let tree = T.Reader({ state: T.getState() });
+  const spam = find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam'));
+  assert.ok(spam);
+  assert.equal(spam.props.title, T.t('message.markSpam'));
+  spam.props.onClick();
+  for (let i = 0; i < 80 && T.getState().pending.move; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(calls.some((call) => call.href.endsWith('/api/move') && call.body.id === 'm1' && call.body.to === '[Gmail]/Spam'));
+  assert.equal(T.getState().toast.message, T.t('toast.spamDone', { count: 1 }));
+  assert.equal(T.getState().selectedId, '');
+  assert.equal(T.getState().items.length, 0);
+  // POP3 and accounts without a Junk folder hide the action.
+  T.ui.set((prev) => ({ ...prev, account: { ...account, receiveProtocol: 'pop3' }, items: [msg], selectedId: 'm1', message: msg }));
+  assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam')), null);
+  T.ui.set((prev) => ({ ...prev, account, folders: { ...folders, items: [{ path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' }] } }));
+  assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam')), null);
+});

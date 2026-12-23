@@ -758,6 +758,31 @@ for (const selector of ['.setup-toggle-btn{', '.setup-oauth-box{', '.row.no-chec
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing POP3/OAuth selector: ${selector}`);
 }
 
+// UI polish (2026-12-23): reading typography, hierarchy, compact rows, resize-safe tools and spam marking.
+for (const needle of [
+  'function normalizeIncomingHtml',
+  'normalizeIncomingHtml(template.content)',
+  'has-snippet',
+  'if (!state.hasMore && !state.loading && !state.loadingMore) return null;',
+  "className: 'btn mark-all-read'",
+  "t('list.markAllReadShort')",
+  'function findJunkFolder',
+  'reader-spam',
+  "'toast.spamDone'",
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing UI polish wiring: ${needle}`);
+}
+for (const selector of [
+  '.readerbody .mailbody{width:100%;max-width:680px;margin:0 auto}',
+  '.mailbody p{margin:0 0 16px}',
+  '.mailbody small, .dsh-flash-mail-root .mailbody font{font-size:inherit}',
+  '.row:not(.has-snippet){padding-top:10px;padding-bottom:10px}',
+  '.readerfoot .btn.danger{margin-left:16px}',
+  'width:clamp(300px,26vw,380px)',
+  '.utility-dock{flex:0 1 auto;max-height:100%;overflow-y:auto',
+]) {
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing UI polish rule: ${selector}`);
+}
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');

@@ -289,7 +289,7 @@ test('mail view renders the Receive split button instead of refresh, with an acc
   assert.ok(main);
   assert.ok(toggle);
   assert.ok(hasClass(main, 'btn'));
-  assert.ok(hasClass(main, 'primary'));
+  assert.equal(hasClass(main, 'primary'), false, 'Receive is a secondary sync action');
   assert.equal(main.props.title, dict['receive.currentTitle']);
   assert.equal(main.props['aria-label'], dict['receive.currentTitle']);
   assert.equal(textOf(main).includes(dict['receive.button']), true);

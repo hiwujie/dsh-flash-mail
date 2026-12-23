@@ -6,6 +6,8 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- UI 优化（2026-12-23）：正文 `.readerbody .mailbody` 限宽 680px 居中、14px/1.75、段间距 16px；单 `sanitizeHtml` DOM 路径清理空 div/p、折叠超过 2 个连续 `<br>`，`small/font` 继承正文字号。收信降级为次级按钮；阅读态写邮件降级，回复是唯一实心主按钮。底栏增加 spacer、删除左侧 16px 间距，保留 15 秒撤销和危险确认。无摘要列表行压缩；全部已读加可见文字；加载完隐藏底栏；搜索宽 clamp(300px,26vw,380px)，工具区可收缩滚动、文件夹区 min-height 72px；列表/详情分隔加强。仅在 IMAP 找到 Junk/Spam 文件夹时显示“标记为垃圾邮件”，复用移动接口和专门 toast；POP3/EWS/无垃圾文件夹隐藏。未做发件人可信度或钓鱼举报。当前 332 项测试通过且 verify ok。
+
 - 2026-12-22 手动收信与真实文件夹标签：新增受 `/api/` 登录态保护的 `POST /api/receive` 与 `service.receive`（`current`/`all`，逐个账号强制刷新收件箱状态、成功后失效该账号列表缓存、按账号隔离失败；不切换当前账号/文件夹，不改已读/发送/删除），面板邮件视图用收信分裂按钮替换刷新图标（主按钮收当前邮箱，菜单可收全部邮箱；非邮件视图保留刷新）；新增 `test/api-receive.test.mjs` 与 `test/client-receive.test.mjs`，该里程碑 283 个测试通过且 `verify ok`。内置已发送/草稿/已删除显示服务器实际显示名，重名自定义文件夹追加 `folders.customTag` 标签；插件从不自动创建文件夹（只有显式「管理文件夹」会创建），预先存在的自定义文件夹与映射草稿文件夹可以并存，其来源无法仅从 IMAP 证明。文档/API 测试与 `scripts/verify.mjs` 同步更新，详见 `CHANGELOG.md` 的 Unreleased 小节。
 
 - 2026-12-22 切回邮箱不再空白刷新：`loadList` 新增默认关闭的 `keepItems`；带重置且已有邮件行时保留 `items`/`total`/`hasMore`、`loading=false` 并清除 `listError`，成功后用新一页替换（不拼接旧行），失败时保留旧行；文件夹/筛选/搜索等普通重置仍清空并显示骨架行。`refreshIfMailboxChanged`（重新挂载的 `scheduleRefreshCheck`）在计数变化时先更新状态/角标，再以 `keepItems` + `refresh=1` 后台刷新；`receiveMail`/`refreshMailbox` 使用 `keepItems`，`reloadMailbox` 转发标志；`boot` 用 `Promise.all([reloadMailbox(), loadFolders()])` 并行加载首个邮箱与文件夹。当前测试套件 287 个测试通过且 `verify ok`，`scripts/verify.mjs` 增加 keepItems 保留/替换/失败语义与接线检查；文档同步更新，详见 `CHANGELOG.md` 的 Unreleased 小节。
