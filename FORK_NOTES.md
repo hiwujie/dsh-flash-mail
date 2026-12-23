@@ -6,6 +6,8 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- 阅读表头优化（2026-12-23）：主题保持16px并加省略保护；状态动作（星标/已读）与响应动作（回复/转发）用 `.rhead-divider` 分组，头部移除重复的“全部回复”（底部保留文字按钮），图标组 -6px 光学右内缩与日期右边界对齐；日期不再拼“发给我”。发件人行改用 people-main/people-line，并与列表共用按邮箱哈希着色的 avatarClass；新增 recipient-line 显示“收件人：我 / 抄送：N 人”，可展开查看完整名称/地址。附件卡片增加文件类型徽标（XLS/DOC/PDF/PPT/IMG/ZIP/TXT/AV）、可读类型名称（如 Excel 表格）、两行文件名与完整 title，并压缩卡片高度；有附件时 readerhead 去掉底边，由附件栏底边统一分隔表头与正文。未加入发件人可信度/钓鱼举报。当前 339 项测试通过且 verify ok。
+
 - 附件按钮文案与邮箱工作区（2026-12-23）：附件栏头部简化为一个按钮，文字“一键下载全部{count}个附件”（英文 Download all {count} attachment(s)），去掉单独“附件 N 个”与“点击下载”；样式改为左对齐紧凑按钮。AI 会话按邮箱建立 DSH 工作区：`lib/workspace.js` 在 `<FLASH_MAIL_HOME>/workspaces/<邮箱地址>` 建目录并返回路径/标题，`GET /api/workspace` 暴露给客户端，客户端通过 `workspaces.create({path})` 注册并 `rename` 为邮箱地址，`ensureAssistantSession`/回退发送/AI 引导都传该 workspaceId；只有属于该工作区的旧会话才复用，旧的未分组会话因 DSH 公开客户端 API 无法迁移而不再复用，后续新会话进入邮箱工作区。新增 `test/mail-workspace.test.mjs` 与 client-chat 工作区测试；当前 338 项测试通过且 verify ok。
 
 - 附件栏固定（2026-12-23）：附件从 `.readerbody` 末尾移到 `.readerhead` 下方、正文上方的固定附件栏；正文独立滚动，长邮件无需滚到底。附件栏头部显示“附件 N 个”和“一键下载全部”（不再显示“点击下载”），列表为自适应网格并在 `min(230px,40vh)` 内滚动，适合附件较多场景；每项仍可单独下载。一键下载逐个复用现有 `/api/attachment` 下载接口、汇总已发起/失败数量，过程中禁用按钮。新增 `test/client-attachments.test.mjs`；当前 335 项测试通过且 verify ok。

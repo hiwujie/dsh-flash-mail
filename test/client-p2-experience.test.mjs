@@ -296,3 +296,84 @@ test('Topbar has no mail title, places Receive then Compose immediately after th
   assert.ok(accountIndex >= 0 && accountIndex < receiveIndex);
   assert.equal(composeIndex, receiveIndex + 1, 'Compose follows Receive directly in the topbar flex group');
 });
+
+function nodeText(node) {
+  if (node === null || node === undefined) return '';
+  if (typeof node !== 'object') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join(' ');
+  return nodeText(node.children);
+}
+
+test('reader header groups state/response actions, separates time from recipients, expands Cc and integrates attachments', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  const message = {
+    id: 'm-header', subject: '关于技术专家、行业总监和集成交付总监履职考核安排的通知', from: { name: '应仲平', email: 'yingzhongping@example.com' },
+    to: [{ name: 'Me', email: 'me@example.com' }],
+    cc: [{ name: 'Alice', email: 'alice@example.com' }, { name: 'Bob', email: 'bob@example.com' }], bcc: [],
+    receivedAt: '2026-12-14T09:19:00Z', isRead: true, isStarred: false, bodyType: 'TEXT', body: 'Body',
+    attachments: [{ id: 'f1', name: '2026年人力资源部（党委组织部）通讯录.xlsx', size: 12000, contentType: 'application/vnd.ms-excel' }],
+  };
+  T.ui.set(() => baseState(T, {
+    account: { id: 'a1', configured: true, email: 'me@example.com' }, accounts: [{ id: 'a1', configured: true, email: 'me@example.com' }],
+    selectedId: 'm-header', message, items: [message], total: 1, attachmentStates: {}, recipientsExpanded: false,
+  }));
+  let reader = T.Reader({ state: T.getState() });
+  assert.ok(String(reader.props.className).includes('has-attachments'));
+  const header = find(reader, (node) => node.props?.className === 'readerhead');
+  assert.ok(header);
+  const acts = find(header, (node) => node.props?.className === 'acts');
+  assert.ok(acts);
+  assert.ok(find(acts, (node) => node.props?.className === 'rhead-divider'));
+  assert.ok(find(acts, (node) => node.props?.className === 'iconbtn reader-reply'));
+  assert.ok(find(acts, (node) => node.props?.className === 'iconbtn reader-forward'));
+  assert.equal(find(acts, (node) => node.type === 'button' && node.props?.title === T.t('reader.replyAll')), null, 'header quick zone omits reply-all');
+  const footer = find(reader, (node) => node.props?.className === 'readerfoot');
+  assert.ok(find(footer, (node) => node.type === 'button' && JSON.stringify(node.children || '').includes(T.t('reader.replyAll'))));
+  const time = find(header, (node) => String(node.props?.className || '').includes('time'));
+  assert.ok(time);
+  assert.equal(nodeText(time).includes('to me'), false);
+  assert.notEqual(nodeText(time).trim(), '');
+  assert.ok(String(find(header, (node) => String(node.props?.className || '').includes('avatar')).props.className).includes('avatar'));
+  const recipientLine = find(header, (node) => node.props?.className === 'recipient-line');
+  assert.ok(recipientLine);
+  assert.ok(nodeText(recipientLine).replace(/\s+/g, ' ').includes('To: me'));
+  assert.ok(nodeText(recipientLine).includes(T.t('reader.recipientPeople', { count: 2 })));
+  const toggle = find(recipientLine, (node) => String(node.props?.className || '').includes('recipient-toggle'));
+  assert.ok(toggle);
+  assert.equal(toggle.props['aria-expanded'], 'false');
+  toggle.props.onClick();
+  assert.equal(T.getState().recipientsExpanded, true);
+  reader = T.Reader({ state: T.getState() });
+  const expandedLine = find(find(reader, (node) => node.props?.className === 'readerhead'), (node) => node.props?.className === 'recipient-line');
+  assert.ok(nodeText(expandedLine).includes('Alice'));
+  assert.ok(nodeText(expandedLine).includes('Bob'));
+  assert.ok(nodeText(expandedLine).includes('alice@example.com'));
+
+  // Attachment card uses a file-type badge and a friendly type; the file name is kept in a title for full disclosure.
+  const block = find(reader, (node) => node.type?.name === 'Attachments');
+  assert.ok(block);
+  const card = T.Attachments({ message, states: {}, allBusy: false });
+  assert.ok(find(card, (node) => String(node.props?.className || '').includes('file-badge excel')));
+  assert.equal(nodeText(card).includes(T.t('reader.fileExcel')), true);
+  assert.equal(nodeText(card).includes('application/vnd.ms-excel'), false);
+  assert.equal(find(card, (node) => node.type === 'strong' && node.props?.title === message.attachments[0].name) !== null, true);
+  const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
+  for (const needle of [
+    '.reader.has-attachments .readerhead{border-bottom:0;padding-bottom:10px}',
+    '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.rhead-top .acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:-6px}',
+    '.rhead-divider{width:1px;height:18px;margin:0 2px;background:var(--dsw-alias-border-l2);flex-shrink:0}',
+    '.people-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}',
+    '.recipient-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}',
+    '.reader .file-badge{width:34px;height:34px;border-radius:7px;',
+    '.reader .attach-item .attach-meta strong{font-size:12px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;max-width:none}',
+  ]) assert.ok(css.includes(needle), `reader header CSS missing: ${needle}`);
+  const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
+  for (const needle of ['function recipientDisplay', 'function summarizeRecipientList', 'function attachmentKind', 'function toggleRecipientsExpanded', "className: `reader${attachedFiles.length ? ' has-attachments' : ''}`"]) {
+    assert.ok(source.includes(needle), `reader header wiring missing: ${needle}`);
+  }
+  assert.equal(T.dictionaries.zh['reader.recipientTo'], '收件人：');
+  assert.equal(T.dictionaries.zh['reader.recipientCc'], '抄送：');
+  assert.equal(T.dictionaries.zh['reader.fileExcel'], 'Excel 表格');
+  assert.equal(T.dictionaries.zh['reader.recipientsShow'], '展开全部收件人');
+});

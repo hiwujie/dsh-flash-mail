@@ -818,6 +818,45 @@ for (const [file, needles] of [
 for (const file of ['test/mail-workspace.test.mjs', 'test/client-chat.test.mjs']) {
   if (!exists(file)) fail(`missing ${file}`);
 }
+// Reader header structure: grouped actions, recipient rows, typed attachments, unified header/attachment border.
+for (const needle of [
+  'function recipientDisplay',
+  'function summarizeRecipientList',
+  'function attachmentKind',
+  'function toggleRecipientsExpanded',
+  "className: 'rhead-divider'",
+  "className: 'recipient-line'",
+  "className: `reader${attachedFiles.length ? ' has-attachments' : ''}`",
+  'recipientCanExpand ? h(',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing reader header wiring: ${needle}`);
+}
+if (!client.includes('className: `file-badge ${type.kind}`')) fail('attachment cards must render a typed file badge');
+if (!client.includes("h('small', { title: file.contentType || '' }, `${formatSize(file.size)} · ${t(type.labelKey)}`)")) {
+  fail('attachment cards must show a friendly type instead of raw MIME');
+}
+{
+  const readerStart = client.indexOf('function Reader({ state })');
+  const headerPart = readerStart >= 0 ? client.slice(readerStart, client.indexOf('h(Attachments, {', readerStart)) : '';
+  if (!headerPart) fail('reader header section not found');
+  if (headerPart.includes("title: t('reader.replyAll')")) fail('reader header quick zone must omit reply-all; keep it in the footer');
+  for (const needle of ["title: t('reader.reply')", "title: t('reader.forward')", "t('reader.recipientTo')", "t('reader.recipientCc')"]) {
+    if (!headerPart.includes(needle)) fail(`reader header is missing expected wiring: ${needle}`);
+  }
+}
+for (const selector of [
+  '.reader.has-attachments .readerhead{border-bottom:0;padding-bottom:10px}',
+  '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.rhead-top .acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:-6px}',
+  '.rhead-divider{width:1px;height:18px;margin:0 2px;background:var(--dsw-alias-border-l2);flex-shrink:0}',
+  '.people-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}',
+  '.recipient-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}',
+  '.reader .file-badge{width:34px;height:34px;border-radius:7px;',
+  '.reader .attach-item .attach-meta strong{font-size:12px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;max-width:none}',
+]) {
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing reader header rule: ${selector}`);
+}
+
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');
