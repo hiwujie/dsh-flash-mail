@@ -289,6 +289,14 @@
 .dsh-flash-mail-root .setupstatus.ok{color:var(--dsw-alias-state-success-primary)}
 .dsh-flash-mail-root .setupfoot{display:flex;align-items:center;gap:9px;margin-top:16px;flex-wrap:wrap}
 .dsh-flash-mail-root .setupfoot .spacer{flex:1}
+.dsh-flash-mail-root .setup-toggle-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 12px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .setup-toggle{display:inline-flex;gap:4px;padding:2px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.dsh-flash-mail-root .setup-toggle-btn{padding:4px 10px;border-radius:6px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .setup-toggle-btn.on{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-state-business-primary);font-weight:600;box-shadow:var(--dsw-shadow-lv1)}
+.dsh-flash-mail-root .setup-oauth-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.dsh-flash-mail-root .setup-oauth-box{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px}
+.dsh-flash-mail-root .setup-oauth-link{text-decoration:none}
+.dsh-flash-mail-root .setup-oauth-error{font-size:11px;color:var(--dsw-alias-state-error-primary)}
 @media(max-width:720px){
 .dsh-flash-mail-root .setuprow, .dsh-flash-mail-root .setuprow.server{grid-template-columns:1fr}
 .dsh-flash-mail-root .setupcard{padding:20px}
@@ -909,6 +917,8 @@
 .dsh-flash-mail-root .row{grid-template-columns:16px 8px 30px minmax(0,1fr) auto;gap:8px}
 .dsh-flash-mail-root .row-check,.dsh-flash-mail-root .mail-select-all{width:14px;height:14px;accent-color:var(--dsw-alias-state-business-primary);cursor:pointer;margin:0;flex-shrink:0}
 .dsh-flash-mail-root .row-check{margin-top:10px}
+.dsh-flash-mail-root .row.no-check{grid-template-columns:8px 30px minmax(0,1fr) auto}
+.dsh-flash-mail-root .pop3-note{flex:none;padding:7px 12px;border-bottom:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2);font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
 .dsh-flash-mail-root .row.selected{background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 8%, transparent)}
 .dsh-flash-mail-root .row-act.row-delete:hover{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent)}
 .dsh-flash-mail-root .row-act.row-restore:hover{color:var(--dsw-alias-state-business-primary)}

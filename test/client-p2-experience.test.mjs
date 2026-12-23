@@ -124,3 +124,65 @@ test('AI pane shows lightweight guide buttons and fallback fills chatDraft witho
   assert.equal(T.actions.applyChatGuide('chat.guideSummary'), false);
   assert.equal(T.getState().chatDraft, T.t('chat.guideSummary'));
 });
+
+test('POP3 account hides server-side folder/bulk/read/move/delete controls while keeping read and reply', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  const account = { id: 'a1', configured: true, email: 'pop@example.com', provider: '163', providerLabel: '163 邮箱', receiveProtocol: 'pop3', authKind: 'password' };
+  const msg = { id: 'pop3:abc', subject: 'POP message', from: { name: 'Alice', email: 'alice@example.com' }, receivedAt: '2026-12-22T10:00:00Z', isRead: true, isStarred: false, hasAttachments: false, bodyType: 'text', body: 'Hello', attachments: [] };
+  T.ui.set(() => baseState(T, {
+    account,
+    unread: 0,
+    items: [msg],
+    total: 1,
+    selectedId: 'pop3:abc',
+    message: msg,
+    reading: true,
+    folders: { ...T.getState().folders, loaded: true, supported: true, items: [{ path: 'INBOX', key: 'inbox', protected: true, unreadCount: 0, totalCount: 1 }], delimiter: '/' },
+  }));
+  const folders = T.Folders({ state: T.getState() });
+  const nav = [];
+  walk(folders, (node) => { if (node.type === 'button' && String(node.props?.className || '').includes('navitem')) nav.push(node.props.className); });
+  assert.equal(nav.some((name) => name.includes('star-folder')), false);
+  assert.equal(nav.some((name) => name.includes('manage-folders')), false);
+  assert.equal(nav.filter((name) => name.includes('folder') && !name.includes('utility')).length <= 1, true);
+  const list = T.ListPane({ state: T.getState() });
+  assert.equal(find(list, (node) => node.props?.className === 'mail-select-all'), null);
+  assert.equal(find(list, (node) => String(node.props?.className || '').includes('mark-all-read')), null);
+  const filters = [];
+  walk(list, (node) => { if (node.type === 'button' && String(node.props?.className || '').startsWith('filter')) filters.push(node); });
+  assert.equal(filters.length, 1);
+  assert.equal(find(list, (node) => node.type === 'input' && node.props?.type === 'checkbox'), null);
+  assert.equal(find(list, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-delete')), null);
+  assert.ok(find(list, (node) => String(node.props?.className || '').includes('pop3-note')));
+  const reader = T.Reader({ state: T.getState() });
+  assert.equal(find(reader, (node) => String(node.props?.className || '').includes('reader-mark-read')), null);
+  const readerText = JSON.stringify(reader);
+  assert.equal(readerText.includes(T.t('message.moveTo')), false);
+  assert.equal(readerText.includes(T.t('reader.delete')), false);
+  assert.ok(readerText.includes(T.t('reader.reply')));
+  assert.ok(readerText.includes(T.t('reader.forward')));
+});
+
+test('setup validates and renders OAuth2 (Gmail) and POP3 configuration fields', () => {
+  const T = loadPlugin(async () => json({ ok: true }));
+  T.ui.set(() => baseState(T));
+  const providers = [{ id: 'gmail', kind: 'imap', label: 'Gmail' }, { id: '163', kind: 'imap', label: '163' }];
+  const oauthPayload = {
+    email: 'oauth@example.com', provider: 'gmail', authKind: 'oauth2', oauthClientId: 'client-id', oauthClientSecret: '',
+    imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465, password: '',
+  };
+  assert.equal(T.validateSetupPayload(oauthPayload, { providers }), '');
+  assert.equal(T.validateSetupPayload({ ...oauthPayload, oauthClientId: '' }, { providers }), T.t('setup.needOAuthClientId'));
+  const pop3Payload = {
+    email: 'pop@163.com', provider: '163', authKind: 'password', password: 'auth', receiveProtocol: 'pop3',
+    pop3Host: 'pop.163.com', pop3Port: 995, smtpHost: 'smtp.163.com', smtpPort: 465,
+  };
+  assert.equal(T.validateSetupPayload(pop3Payload, { providers }), '');
+  assert.equal(T.validateSetupPayload({ ...pop3Payload, pop3Host: '' }, { providers }), T.t('setup.needServer'));
+  T.ui.set((prev) => ({ ...prev, providers }));
+  T.actions.showSetup({ id: 'a1', provider: 'gmail', email: 'oauth@example.com', authKind: 'oauth2', oauthClientId: 'client-id', imapHost: 'imap.gmail.com', smtpHost: 'smtp.gmail.com' }, { mode: 'edit' });
+  const tree = T.SetupView({ state: T.getState() });
+  assert.ok(find(tree, (node) => node.type === 'input' && String(node.props?.className || '').includes('contact') === false && String(node.props?.value || '') === 'client-id'));
+  assert.ok(find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('setup-oauth-start')));
+  assert.equal(find(tree, (node) => node.type === 'input' && node.props?.type === 'password' && node.props?.value === undefined && node.props?.placeholder === T.t('setup.passwordPlaceholder')), null);
+});

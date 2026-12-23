@@ -722,6 +722,42 @@ for (const file of ['test/p2-experience.test.mjs', 'test/client-p2-experience.te
   if (!exists(file)) fail(`missing ${file}`);
 }
 
+// P2 POP3 and OAuth2: concise MIT dependencies + thin adapter; no Microsoft Graph.
+if (!exists('lib/pop3.js') || !exists('lib/oauth.js')) fail('missing POP3/OAuth modules');
+if (!exists('test/p2-pop3-oauth.test.mjs')) fail('missing test/p2-pop3-oauth.test.mjs');
+if (!manifest.dependencies?.['node-pop3'] || !manifest.dependencies?.['oauth4webapi']) {
+  fail('package.json must depend on node-pop3 and oauth4webapi');
+}
+const pop3Source = read('lib/pop3.js');
+for (const needle of ['node-pop3', 'mailparser', 'UIDL', 'MAIL_UNSUPPORTED', 'readOnly: true', 'setPop3ClientFactory']) {
+  if (!pop3Source.includes(needle)) fail(`lib/pop3.js is missing POP3 safety wiring: ${needle}`);
+}
+if (/client\.(?:DELE|messageDelete)\b/.test(pop3Source)) fail('POP3 adapter must stay read-only and never send DELE');
+const oauthSource = read('lib/oauth.js');
+for (const needle of ['oauth4webapi', 'calculatePKCECodeChallenge', 'authorizationCodeGrantRequest', 'refreshTokenGrantRequest', 'startOAuthFlow', 'code_challenge_method', 'OAuth 授权']) {
+  if (!oauthSource.includes(needle)) fail(`lib/oauth.js is missing OAuth PKCE/refresh wiring: ${needle}`);
+}
+if (/graph\.microsoft|microsoft-graph/i.test(oauthSource)) fail('OAuth implementation must not use Microsoft Graph');
+for (const needle of ['authKind', 'receiveProtocol', 'oauthClientId', 'pop3Host']) {
+  if (!read('lib/config.js').includes(needle)) fail(`lib/config.js is missing POP3/OAuth field: ${needle}`);
+}
+for (const needle of [
+  'function isPop3Account',
+  'startSetupOAuth',
+  'setup-oauth-start',
+  'setup-toggle-btn',
+  'oauth/start',
+  'oauth/status',
+  'pop3-note',
+  "t('list.pop3Note')",
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing POP3/OAuth UI wiring: ${needle}`);
+}
+for (const selector of ['.setup-toggle-btn{', '.setup-oauth-box{', '.row.no-check{', '.pop3-note{']) {
+  // Stylesheet selectors are checked below after reactCss is read.
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing POP3/OAuth selector: ${selector}`);
+}
+
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');

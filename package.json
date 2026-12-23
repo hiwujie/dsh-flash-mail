@@ -113,6 +113,8 @@
   "dependencies": {
     "imapflow": "2.15.0",
     "mailparser": "3.15.5",
-    "nodemailer": "10.6.7"
+    "node-pop3": "^0.15.3",
+    "nodemailer": "10.6.7",
+    "oauth4webapi": "^3.8.9"
   }
 }
