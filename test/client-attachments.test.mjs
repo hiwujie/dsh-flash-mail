@@ -51,6 +51,11 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   const block = T.Attachments({ message, states: {}, allBusy: true });
   assert.equal(JSON.stringify(block).includes('点击下载'), false);
   assert.equal(T.t('reader.downloadAllN', { count: 2 }), 'Download all 2 attachment(s)');
+  assert.equal(find(block, (node) => String(node.props?.className || '').includes('attach-head')), null, 'no 附件 N 个 header text row');
+  assert.equal(find(block, (node) => String(node.props?.className || '').includes('attach-title')), null);
+  const row = find(block, (node) => node.props?.className === 'attach-row');
+  assert.ok(row);
+  assert.deepEqual(row.children.filter(Boolean).map((node) => node.props?.className), ['attach-list', 'btn attach-download-all']);
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
   assert.equal(all.props.title, T.t('reader.downloadingAll'));
@@ -60,9 +65,9 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   for (const needle of [
     '.reader .attach-block{flex:none;margin:0;',
     'max-height:min(230px,40vh)',
-    '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
-    '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
-    '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
+    '.reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}',
+    '.reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
+    '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;flex:1;min-width:0;min-height:0;overflow-y:auto',
   ]) assert.ok(css.includes(needle), `attachment CSS missing ${needle}`);
   assert.equal(T.dictionaries.zh['reader.downloadAllN'], '一键下载全部{count}个附件');
 });

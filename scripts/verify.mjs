@@ -795,9 +795,9 @@ for (const needle of ['function downloadAllAttachments', "t('reader.downloadAllN
 for (const selector of [
   '.reader .attach-block{flex:none;margin:0;',
   'max-height:min(230px,40vh)',
-  '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
-  '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
-  '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
+  '.reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}',
+  '.reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
+  '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;flex:1;min-width:0;min-height:0;overflow-y:auto',
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing pinned attachment rule: ${selector}`);
 }

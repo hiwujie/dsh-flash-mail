@@ -369,8 +369,8 @@ test('reader header puts star beside subject and Forward/Reply/ReplyAll/More on 
     '.rhead-top .acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:-6px}',
     '.reader-more{position:relative;display:inline-flex}',
     '.reader-more-menu{top:calc(100% + 6px);right:0;left:auto;min-width:190px;',
-    '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
-    '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
+    '.reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}',
+    '.reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
     '.reader .attach-item .attach-meta strong{font-size:12px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;max-width:none}',
   ]) assert.ok(css.includes(needle), `reader header CSS missing: ${needle}`);
   assert.equal(css.includes('.readerfoot'), false);

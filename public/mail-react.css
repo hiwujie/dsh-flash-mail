@@ -263,13 +263,11 @@
 .dsh-flash-mail-root .attach-head{font-size:11px;color:var(--dsw-alias-label-tertiary);margin-bottom:9px}
 .dsh-flash-mail-root .attach-list{display:flex;flex-wrap:wrap;gap:9px}
 .dsh-flash-mail-root .reader .attach-block{flex:none;margin:0;border-top:0;border-bottom:1px solid var(--dsw-alias-border-l2);padding:10px 24px 11px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:8px;max-height:min(230px,40vh);min-height:0;overflow:hidden}
-.dsh-flash-mail-root .reader .attach-head{display:flex;align-items:center;gap:8px;margin:0;flex:none}
-.dsh-flash-mail-root .reader .attach-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
-.dsh-flash-mail-root .reader .attach-title svg{width:14px;height:14px;color:var(--dsw-alias-label-tertiary);flex-shrink:0}
-.dsh-flash-mail-root .reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}
-.dsh-flash-mail-root .reader .attach-download-all svg{width:16px;height:16px}
-.dsh-flash-mail-root .reader .attach-download-all .spin{width:13px;height:13px;border:1.5px solid var(--dsw-alias-border-l2);border-top-color:var(--dsw-alias-state-business-primary);border-radius:50%;animation:dsh-flash-mail-spin 1s linear infinite}
-.dsh-flash-mail-root .reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
+.dsh-flash-mail-root .reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}
+.dsh-flash-mail-root .reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}
+.dsh-flash-mail-root .reader .attach-download-all svg{width:20px;height:20px}
+.dsh-flash-mail-root .reader .attach-download-all .spin{width:15px;height:15px;border:1.5px solid var(--dsw-alias-border-l2);border-top-color:var(--dsw-alias-state-business-primary);border-radius:50%;animation:dsh-flash-mail-spin 1s linear infinite}
+.dsh-flash-mail-root .reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;flex:1;min-width:0;min-height:0;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
 .dsh-flash-mail-root .reader .attach-item{width:100%;min-width:0}
 .dsh-flash-mail-root .reader .attach-item .attach-meta{flex:1}
 .dsh-flash-mail-root .reader .attach-state{margin-left:auto;padding-left:8px;text-align:right}
