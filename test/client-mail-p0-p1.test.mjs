@@ -134,11 +134,13 @@ test('list rows expose selection and delete; batch delete yields undo and restor
   // Row markup: checkbox + hover delete + direct delete callback without opening the reader.
   let tree = T.MessageRow({ item: state.items[0], selected: true, checked: false, onToggleSelect: T.actions.toggleMessageSelection, permanent: false, deleteBusy: false, onDelete: () => {}, starredSupported: true });
   assert.equal(findTreeNode(tree, (node) => node.type === 'input' && node.props?.type === 'checkbox' && hasClass(node, 'row-check')).props['aria-label'], T.t('list.selectMessage', { subject: 'Subject m1' }));
-  assert.ok(findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'row-delete') && node.props.title === T.t('message.delete', { subject: 'Subject m1' })));
-  assert.equal(findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'row-restore')), null);
+  assert.ok(findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'row-hover-delete') && node.props.title === T.t('message.delete', { subject: 'Subject m1' })));
+  assert.equal(findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'row-act')), null, 'hover keeps only the far-right delete button');
   const trashTree = T.MessageRow({ item: state.items[0], selected: false, permanent: true, onDelete: () => {}, onRestore: () => {}, starredSupported: true });
-  assert.ok(findTreeNode(trashTree, (node) => node.type === 'button' && hasClass(node, 'row-restore')));
   assert.ok(findTreeNode(trashTree, (node) => node.type === 'button' && node.props.title === T.t('message.deletePermanent', { subject: 'Subject m1' })));
+  // Restore/delete live in the right-click menu; hover exposes only delete.
+  const trashMenu = T.RowContextMenu({ state: { ...T.getState(), folder: 'deleteditems', rowMenu: { open: true, id: 'm1', x: 12, y: 12 } } });
+  assert.ok(findTreeNode(trashMenu, (node) => node.type === 'button' && hasClass(node, 'row-ctx-restore')));
 
   T.actions.toggleMessageSelection('m1', true);
   T.actions.toggleMessageSelection('m2', true);
@@ -317,10 +319,10 @@ test('manual read/unread and mark-all update items, unread counts and badge', as
   T.ui.set(() => baseState(T, { items: [item('m1'), item('m2', { isRead: true })], total: 2, unread: 1, selectedId: 'm1', message: { id: 'm1', isRead: false } }));
 
   // Reader exposes a mark-unread/read control.
-  let tree = T.Reader({ state: T.getState() });
+  let tree = T.Reader({ state: { ...T.getState(), menus: { ...T.getState().menus, readerMore: true } } });
   const markButton = findTreeNode(tree, (node) => node.type === 'button' && hasClass(node, 'reader-mark-read'));
   assert.ok(markButton);
-  assert.equal(markButton.props.title, dict['message.markRead']);
+  assert.equal(JSON.stringify(markButton.children).includes(dict['message.markRead']), true);
 
   assert.equal(await T.actions.markMessagesRead(['m1'], true), true);
   let state = T.getState();

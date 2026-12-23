@@ -705,11 +705,11 @@ test('reply all composes the expected recipients, quote and inReplyTo, keeping r
   const state = T.getState();
   const reader = T.Reader({ state });
   const headerReplyAll = findAllTreeNodes(reader, (node) => node.type === 'button' && node.props?.title === T.dictionaries.en['reader.replyAll']);
-  assert.equal(headerReplyAll.length, 0, 'the header quick zone no longer carries reply-all');
-  const footerReplyAll = findTreeNode(reader, (node) => node.type === 'button' && node.props?.className === 'btn' && JSON.stringify(node.children).includes(T.dictionaries.en['reader.replyAll']));
-  assert.ok(footerReplyAll);
+  assert.equal(headerReplyAll.length, 1);
+  assert.ok(String(headerReplyAll[0].props.className).includes('reader-reply-all'));
+  assert.equal(findTreeNode(reader, (node) => node.props?.className === 'readerfoot'), null);
 
-  footerReplyAll.props.onClick();
+  headerReplyAll[0].props.onClick();
   let draft = T.getComposerDraft();
   assert.equal(T.getState().composeOpen, true);
   assert.equal(draft.to, 'alice@example.com');

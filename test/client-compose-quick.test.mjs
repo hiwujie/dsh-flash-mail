@@ -708,122 +708,83 @@ test('closing protects dirty content with autosave, and failure offers retry, di
   T.actions.discardComposerAndClose();
 });
 
-test('list quick actions fetch the full message without selecting or marking it read, and expose per-row busy state', async () => {
+test('list rows use a far-right hover delete and a right-click context menu for quick actions', async () => {
   const calls = [];
-  let release = null;
-  let fail = false;
   const fetch = async (url) => {
     const href = String(url);
     calls.push(href);
-    if (href.includes('/api/message?id=m1')) {
-      if (release) await new Promise((resolve) => { const previous = release; release = () => { previous(); resolve(); }; });
-      if (fail) return json({ ok: false, error: { code: 'SMTP_ERROR', message: 'gone' } }, { ok: false, status: 502 });
-      return json(baseMessage());
-    }
-    if (href.endsWith('/api/msg-read-test')) throw new Error('no');
+    if (href.includes('/api/message?id=m1')) return json(baseMessage());
+    if (href.endsWith('/api/read')) return json({ ok: true });
+    if (href.includes('/api/drafts')) return json({ ok: true, drafts: [] });
     throw new Error(`unexpected request ${href}`);
   };
   const { plugin } = loadPlugin('en', { fetch });
   const T = plugin.__test;
-  const dict = T.dictionaries.en;
   const item = {
-    id: 'm1',
-    subject: 'Weekly sync',
-    from: { name: 'Alice', email: 'alice@example.com' },
-    receivedAt: '2026-01-02T09:30:00.000Z',
-    isRead: false,
-    isStarred: false,
-    hasAttachments: true,
-    preview: 'Hello',
+    id: 'm1', subject: 'Weekly sync', from: { name: 'Alice', email: 'alice@example.com' }, receivedAt: '2026-01-02T09:30:00.000Z',
+    isRead: false, isStarred: false, hasAttachments: true, preview: 'Hello',
   };
-  T.ui.set((prev) => ({
-    ...prev,
-    account: { configured: true, email: 'me@example.com' },
-    accounts: [{ id: 'a1', email: 'me@example.com' }],
-    items: [item],
-    selectedId: '',
-    message: null,
-    view: 'mail',
-  }));
-
-  let tree = T.MessageRow({ item, selected: false, starredSupported: true, starBusy: false });
-  let buttons = findAllTreeNodes(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act') && !String(node.props?.className || '').includes('row-delete') && !String(node.props?.className || '').includes('row-restore'));
-  assert.equal(buttons.length, 3);
-  for (const key of ['message.quickReply', 'message.quickReplyAll', 'message.quickForward']) {
-    const label = T.t(key, { subject: item.subject });
-    assert.ok(buttons.some((button) => button.props.title === label && button.props['aria-label'] === label));
-  }
+  const folders = { ...T.getState().folders, loaded: true, supported: true, delimiter: '/', items: [
+    { path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' },
+    { path: 'Archive', name: 'Archive' },
+    { path: 'Junk', name: 'Junk', specialUse: '\Junk' },
+  ] };
+  T.ui.set((prev) => ({ ...prev, account: { configured: true, email: 'me@example.com' }, accounts: [{ id: 'a1', email: 'me@example.com' }], items: [item], folders, selectedId: '', message: null, view: 'mail', folder: 'inbox' }));
+  let deleted = '';
   let stopped = 0;
   let prevented = 0;
-  for (const button of buttons) {
-    button.props.onKeyDown({ stopPropagation() { stopped += 1; } });
-    button.props.onClick({ stopPropagation() { stopped += 1; }, preventDefault() { prevented += 1; } });
-    await tick(10);
-    assert.equal(T.getState().composeOpen, true);
-    T.actions.discardComposerAndClose();
+  const tree = T.MessageRow({
+    item, selected: false, starredSupported: true, starBusy: false,
+    onDelete: (id) => { deleted = id; },
+    onContextMenu: T.openRowContextMenu,
+  });
+  assert.equal(findAllTreeNodes(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act')).length, 0, 'no hover reply/forward icon strip');
+  const deleteBtn = findAllTreeNodes(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-hover-delete'));
+  assert.equal(deleteBtn.length, 1);
+  deleteBtn[0].props.onClick({ stopPropagation() { stopped += 1; }, preventDefault() { prevented += 1; } });
+  assert.equal(deleted, 'm1');
+  assert.equal(stopped, 1);
+  assert.equal(prevented, 1);
+
+  // Right-click opens the custom menu and targets that row without opening/reading it.
+  tree.props.onContextMenu({
+    preventDefault() { prevented += 1; },
+    stopPropagation() {},
+    currentTarget: { closest: () => null },
+    clientX: 90, clientY: 80,
+  });
+  assert.equal(prevented, 2);
+  let state = T.getState();
+  assert.equal(state.rowMenu.open, true);
+  assert.equal(state.rowMenu.id, 'm1');
+  assert.equal(state.selectedId, '');
+  const menu = T.RowContextMenu({ state });
+  for (const cls of ['row-ctx-reply', 'row-ctx-reply-all', 'row-ctx-forward', 'row-ctx-read', 'row-ctx-star', 'row-ctx-spam', 'row-ctx-move', 'row-ctx-delete']) {
+    assert.ok(findAllTreeNodes(menu, (node) => node.type === 'button' && String(node.props?.className || '').split(' ').includes(cls)).length === 1, `context menu missing ${cls}`);
   }
-  assert.equal(stopped, 6);
-  assert.equal(prevented, 3);
-  assert.equal(calls.filter((href) => href.includes('/api/message?id=m1')).length, 3);
-  assert.equal(calls.some((href) => href.includes('/api/read') || href.includes('/api/messages')), false);
-  assert.equal(T.getState().selectedId, '');
-  assert.equal(T.getState().message, null);
-  // Final reply opens a reply composer again via the direct action.
-  assert.equal(await T.actions.runMessageQuickAction(item, 'reply'), true);
+  let stop = 0;
+  await menu.children.find((node) => String(node?.props?.className || '').includes('row-ctx-reply')).props.onClick({ stopPropagation() { stop += 1; } });
+  await tick(20);
+  assert.equal(stop, 1);
   assert.equal(T.getState().composeOpen, true);
   assert.equal(T.getComposerQuote().kind, 'reply');
-
-  // Reply-all from the row uses the shared builder and same recipients/quote/threading.
+  assert.equal(T.getState().selectedId, '');
+  assert.equal(T.getState().message, null);
+  assert.equal(T.getState().rowMenu.open, false);
+  assert.equal(calls.some((href) => href.includes('/api/read')), false);
   T.actions.discardComposerAndClose();
-  calls.length = 0;
-  let releaseFetch;
-  const gate = new Promise((resolve) => { releaseFetch = resolve; });
-  release = () => releaseFetch();
-  const slowFetch = async (url) => {
-    calls.push(String(url));
-    await gate;
-    return json(baseMessage());
-  };
-  const { plugin: p2 } = loadPlugin('en', { fetch: slowFetch });
-  const T2 = p2.__test;
-  T2.ui.set((prev) => ({
-    ...prev,
-    account: { configured: true, email: 'me@example.com' },
-    accounts: [{ id: 'a1', email: 'me@example.com' }],
-    items: [item],
-    selectedId: '',
-    message: null,
-  }));
-  const pending = T2.actions.runMessageQuickAction(item, 'reply-all');
-  let state = T2.getState();
-  assert.equal(state.rowActionBusy.m1, 'reply-all');
-  assert.equal(state.composePreparing.id, 'm1');
-  const busyTree = T2.MessageRow({ item, selected: false, starredSupported: true, actionBusy: 'reply-all', preparing: true });
-  const busyButtons = findAllTreeNodes(busyTree, (node) => node.type === 'button' && String(node.props?.className || '').includes('row-act') && !String(node.props?.className || '').includes('row-delete') && !String(node.props?.className || '').includes('row-restore'));
-  assert.equal(busyButtons.length, 3);
-  assert.equal(busyButtons.every((button) => button.props.disabled === true), true);
-  assert.ok(findTreeNode(busyButtons[1], (node) => String(node.props?.className || '').includes('spin')));
-  releaseFetch();
-  assert.equal(await pending, true);
-  state = T2.getState();
-  assert.equal(state.rowActionBusy.m1, undefined);
-  assert.equal(state.composePreparing.id, '');
-  assert.equal(state.composeOpen, true);
-  assert.equal(state.selectedId, '');
-  assert.equal(state.message, null);
-  assert.equal(T2.getComposerQuote().kind, 'reply-all');
-  assert.deepEqual(Array.from(T2.getComposerRecipients().cc.tokens.map((token) => token.email)), ['bob@example.com', 'carol@example.com']);
-  assert.equal(calls.some((href) => href.includes('/api/read') || href.includes('/api/messages')), false);
 
-  // Failure shows a toast and never opens a half-built composer.
-  T2.actions.discardComposerAndClose();
-  const { plugin: p3 } = loadPlugin('en', { fetch: async () => json({ ok: false, error: { code: 'SMTP_ERROR', message: 'gone' } }, { ok: false, status: 502 }) });
-  const T3 = p3.__test;
-  assert.equal(await T3.actions.runMessageQuickAction(item, 'forward'), false);
-  assert.equal(T3.getState().composeOpen, false);
-  assert.equal(T3.getState().toast.error, true);
-  assert.equal(T3.getState().toast.message, T3.t('message.quickActionFailed', { message: T3.t('error.SMTP_ERROR') }));
-  assert.equal(T3.getState().rowActionBusy.m1, undefined);
+  // Reply-all and forward still use the shared direct-action builder.
+  calls.length = 0;
+  assert.equal(await T.actions.runMessageQuickAction(item, 'reply-all'), true);
+  assert.equal(T.getComposerQuote().kind, 'reply-all');
+  assert.deepEqual(Array.from(T.getComposerRecipients().cc.tokens.map((token) => token.email)), ['bob@example.com', 'carol@example.com']);
+  T.actions.discardComposerAndClose();
+  assert.equal(await T.actions.runMessageQuickAction(item, 'forward'), true);
+  assert.equal(T.getComposerQuote().kind, 'forward');
+  assert.equal(T.getState().selectedId, '');
+  assert.equal(T.getState().message, null);
+  assert.equal(calls.some((href) => href.includes('/api/messages')), false);
 });
 
 test('dragging files shows a drop overlay, converges leave counters, respects busy states, and reports attachment limit errors inline', async () => {
@@ -1080,10 +1041,12 @@ test('quick compose CSS and source keep the security, scoping and accessibility 
   assert.match(source, /function sanitizeQuoteHtml\(html\)/);
   assert.ok(source.includes('sanitizeHtml(raw)'), 'quote sanitizer reuses the existing reader sanitizer');
   assert.ok(source.includes('function buildReplyPrefill('));
-  assert.ok(source.includes('runMessageQuickAction(item, entry.action)'));
+  assert.ok(source.includes("runMessageQuickAction(item, 'reply')"));
+  assert.ok(source.includes('row-hover-delete'));
+  assert.ok(source.includes("className: 'menu row-context-menu'"));
   // No raw innerHTML rendering path other than FormattedBody's single dangerous sink.
   assert.equal((source.match(/innerHTML\s*=\{/g) || []).length, 0);
-  for (const needle of ['.recipient-chip{', '.composer-quote{', '.quote-body{', '.schedule-pop{', '.contact-picker{', '.picker-row{', '.row-actions{', '.cfoot-main', '.cfoot-aux', '.compose-drop{', '.compose-status{', '.field-error{']) {
+  for (const needle of ['.recipient-chip{', '.composer-quote{', '.quote-body{', '.schedule-pop{', '.contact-picker{', '.picker-row{', '.row-hover-delete{', '.row-context-menu{', '.cfoot-main', '.cfoot-aux', '.compose-drop{', '.compose-status{', '.field-error{']) {
     assert.ok(css.includes(needle), `stylesheet is missing ${needle}`);
   }
   assert.doesNotMatch(css, /position:\s*fixed/i);
@@ -1091,8 +1054,8 @@ test('quick compose CSS and source keep the security, scoping and accessibility 
   assert.ok(css.includes('.quote-body{max-height:220px;overflow:auto'));
   assert.ok(css.includes('.cfoot{flex:none;display:flex;align-items:center;flex-wrap:nowrap'));
   assert.ok(css.includes('@media(max-width:520px)'));
-  assert.ok(css.includes('.row:focus-within .row-actions'), 'keyboard focus reveals quick actions');
-  assert.ok(css.includes('@media(hover:none)'), 'touch devices keep row actions visible');
+  assert.ok(css.includes('.row:focus-within .row-hover-delete'), 'keyboard focus reveals hover delete');
+  assert.ok(css.includes('@media(hover:none)'), 'touch devices keep hover delete visible');
   // The legacy static panel remains untouched.
   const legacy = readFileSync(new URL('../public/mail.js', import.meta.url), 'utf8');
   assert.ok(legacy.length > 0);

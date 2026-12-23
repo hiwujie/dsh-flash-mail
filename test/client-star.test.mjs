@@ -743,14 +743,16 @@ test('reader actions footer no longer repeats connection or protocol status', ()
     message: fullMessage('m1'),
     readerLoading: false,
   });
-  const footer = findTreeNode(T.Reader({ state: ui.getSnapshot() }), (node) => node.props?.className === 'readerfoot');
-  assert.ok(footer);
-  const serialized = JSON.stringify(footer);
+  const reader = T.Reader({ state: ui.getSnapshot() });
+  assert.equal(findTreeNode(reader, (node) => node.props?.className === 'readerfoot'), null, 'reader footer is replaced by header actions and top attachments');
+  const header = findTreeNode(reader, (node) => node.props?.className === 'readerhead');
+  assert.ok(header);
+  const serialized = JSON.stringify(header);
   assert.equal(serialized.includes('IMAP connected'), false);
   assert.equal(serialized.includes('Body via IMAP'), false);
-  assert.equal(findAllTreeNodes(footer, (node) => hasClass(node, 'pill')).length, 0);
-  assert.equal(findAllTreeNodes(footer, (node) => hasClass(node, 'hint')).length, 0);
-  assert.ok(findAllTreeNodes(footer, (node) => node.type === 'button').length >= 4);
+  assert.equal(findAllTreeNodes(header, (node) => hasClass(node, 'pill')).length, 0);
+  assert.equal(findAllTreeNodes(header, (node) => hasClass(node, 'hint')).length, 0);
+  assert.ok(findAllTreeNodes(header, (node) => node.type === 'button' && ['reader-forward', 'reader-reply', 'reader-reply-all'].some((cls) => hasClass(node, cls))).length >= 3);
 });
 
 test('scoped stylesheet braces stay balanced so all responsive and assistant rules apply', () => {

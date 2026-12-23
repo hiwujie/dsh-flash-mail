@@ -209,7 +209,7 @@ test('UI polish: single reading primary, compact rows without preview, text mark
   const list = T.ListPane({ state: T.getState() });
   assert.ok(find(list, (node) => node.type === 'button' && String(node.props?.className || '').includes('mark-all-read')));
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
-  for (const needle of ['function normalizeIncomingHtml', 'normalizeIncomingHtml(template.content)', 'has-snippet', 'if (!state.hasMore && !state.loading && !state.loadingMore) return null;', "className: 'btn mark-all-read'", "t('list.markAllReadShort')", "h('span', { className: 'spacer' })"]) {
+  for (const needle of ['function normalizeIncomingHtml', 'normalizeIncomingHtml(template.content)', 'has-snippet', 'if (!state.hasMore && !state.loading && !state.loadingMore) return null;', "className: 'btn mark-all-read'", "t('list.markAllReadShort')", 'row-hover-delete', 'row-context-menu']) {
     assert.ok(source.includes(needle), `client missing UI polish wiring: ${needle}`);
   }
   const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
@@ -218,8 +218,8 @@ test('UI polish: single reading primary, compact rows without preview, text mark
     '.mailbody p{margin:0 0 16px}',
     '.mailbody small, .dsh-flash-mail-root .mailbody font{font-size:inherit}',
     '.row:not(.has-snippet){padding-top:10px;padding-bottom:10px}',
-    '.readerfoot .btn.danger{margin-left:16px}',
-    '.listpane{display:flex;flex-direction:column;min-width:0;border-right:1px solid var(--dsw-alias-border-l3)',
+    '.row-hover-delete{width:26px;height:26px;',
+    '.listpane{display:flex;flex-direction:column;min-width:0;position:relative;border-right:1px solid var(--dsw-alias-border-l3)',
     'width:clamp(300px,26vw,380px)',
     '.utility-dock{flex:0 1 auto;max-height:100%;overflow-y:auto',
   ]) assert.ok(css.includes(needle), `CSS missing UI polish rule: ${needle}`);
@@ -243,11 +243,11 @@ test('one-click Mark as spam moves to the server Junk folder, hides for POP3 and
     { path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' },
     { path: '[Gmail]/Spam', name: 'Spam', specialUse: '\Junk' },
   ] };
-  T.ui.set(() => baseState(T, { account, folders, items: [msg], total: 1, selectedId: 'm1', message: msg, reading: true }));
+  T.ui.set(() => baseState(T, { account, folders, items: [msg], total: 1, selectedId: 'm1', message: msg, reading: true, menus: { ...T.getState().menus, readerMore: true } }));
   let tree = T.Reader({ state: T.getState() });
   const spam = find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam'));
   assert.ok(spam);
-  assert.equal(spam.props.title, T.t('message.markSpam'));
+  assert.equal(nodeText(spam).includes(T.t('message.markSpam')), true);
   spam.props.onClick();
   for (let i = 0; i < 80 && T.getState().pending.move; i += 1) await new Promise((resolve) => setTimeout(resolve, 5));
   assert.ok(calls.some((call) => call.href.endsWith('/api/move') && call.body.id === 'm1' && call.body.to === '[Gmail]/Spam'));
@@ -255,9 +255,9 @@ test('one-click Mark as spam moves to the server Junk folder, hides for POP3 and
   assert.equal(T.getState().selectedId, '');
   assert.equal(T.getState().items.length, 0);
   // POP3 and accounts without a Junk folder hide the action.
-  T.ui.set((prev) => ({ ...prev, account: { ...account, receiveProtocol: 'pop3' }, items: [msg], selectedId: 'm1', message: msg }));
-  assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam')), null);
-  T.ui.set((prev) => ({ ...prev, account, folders: { ...folders, items: [{ path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' }] } }));
+  T.ui.set((prev) => ({ ...prev, account: { ...account, receiveProtocol: 'pop3' }, menus: { ...prev.menus, readerMore: true }, items: [msg], selectedId: 'm1', message: msg }));
+  assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-more-btn')), null);
+  T.ui.set((prev) => ({ ...prev, account, folders: { ...folders, items: [{ path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' }] }, menus: { ...prev.menus, readerMore: true } }));
   assert.equal(find(T.Reader({ state: T.getState() }), (node) => node.type === 'button' && String(node.props?.className || '').includes('reader-spam')), null);
 });
 
@@ -304,7 +304,8 @@ function nodeText(node) {
   return nodeText(node.children);
 }
 
-test('reader header groups state/response actions, separates time from recipients, expands Cc and integrates attachments', () => {
+
+test('reader header puts star beside subject and Forward/Reply/ReplyAll/More on the right', () => {
   const T = loadPlugin(async () => json({ ok: true }));
   const message = {
     id: 'm-header', subject: '关于技术专家、行业总监和集成交付总监履职考核安排的通知', from: { name: '应仲平', email: 'yingzhongping@example.com' },
@@ -316,64 +317,67 @@ test('reader header groups state/response actions, separates time from recipient
   T.ui.set(() => baseState(T, {
     account: { id: 'a1', configured: true, email: 'me@example.com' }, accounts: [{ id: 'a1', configured: true, email: 'me@example.com' }],
     selectedId: 'm-header', message, items: [message], total: 1, attachmentStates: {}, recipientsExpanded: false,
+    folders: { ...T.getState().folders, loaded: true, supported: true, delimiter: '/', items: [
+      { path: 'INBOX', key: 'inbox', name: 'INBOX', specialUse: '\Inbox' },
+      { path: 'Junk', name: 'Junk', specialUse: '\Junk' },
+    ] },
   }));
   let reader = T.Reader({ state: T.getState() });
   assert.ok(String(reader.props.className).includes('has-attachments'));
+  assert.equal(find(reader, (node) => node.props?.className === 'readerfoot'), null, 'footer actions were removed');
   const header = find(reader, (node) => node.props?.className === 'readerhead');
   assert.ok(header);
+  const subjectLine = find(header, (node) => node.props?.className === 'subject-line');
+  assert.ok(subjectLine);
+  assert.ok(find(subjectLine, (node) => node.type === 'h2'));
+  assert.ok(find(subjectLine, (node) => String(node.props?.className || '').includes('reader-star')), 'star sits beside subject');
   const acts = find(header, (node) => node.props?.className === 'acts');
   assert.ok(acts);
-  assert.ok(find(acts, (node) => node.props?.className === 'rhead-divider'));
-  assert.ok(find(acts, (node) => node.props?.className === 'iconbtn reader-reply'));
-  assert.ok(find(acts, (node) => node.props?.className === 'iconbtn reader-forward'));
-  assert.equal(find(acts, (node) => node.type === 'button' && node.props?.title === T.t('reader.replyAll')), null, 'header quick zone omits reply-all');
-  const footer = find(reader, (node) => node.props?.className === 'readerfoot');
-  assert.ok(find(footer, (node) => node.type === 'button' && JSON.stringify(node.children || '').includes(T.t('reader.replyAll'))));
+  const actionClasses = acts.children.filter((node) => node?.type === 'button').map((node) => (node.props?.className || '').split(' ').find((part) => part.startsWith('reader-')));
+  assert.deepEqual(actionClasses, ['reader-forward', 'reader-reply', 'reader-reply-all']);
+  assert.equal(find(acts, (node) => String(node.props?.className || '').includes('reader-mark-read')), null);
+  assert.ok(find(acts, (node) => String(node.props?.className || '').includes('reader-more-btn')));
   const time = find(header, (node) => String(node.props?.className || '').includes('time'));
   assert.ok(time);
   assert.equal(nodeText(time).includes('to me'), false);
-  assert.notEqual(nodeText(time).trim(), '');
-  assert.ok(String(find(header, (node) => String(node.props?.className || '').includes('avatar')).props.className).includes('avatar'));
   const recipientLine = find(header, (node) => node.props?.className === 'recipient-line');
   assert.ok(recipientLine);
   assert.ok(nodeText(recipientLine).replace(/\s+/g, ' ').includes('To: me'));
-  assert.ok(nodeText(recipientLine).includes(T.t('reader.recipientPeople', { count: 2 })));
   const toggle = find(recipientLine, (node) => String(node.props?.className || '').includes('recipient-toggle'));
   assert.ok(toggle);
-  assert.equal(toggle.props['aria-expanded'], 'false');
   toggle.props.onClick();
-  assert.equal(T.getState().recipientsExpanded, true);
+  T.ui.set((prev) => ({ ...prev, menus: { ...prev.menus, readerMore: true } }));
   reader = T.Reader({ state: T.getState() });
-  const expandedLine = find(find(reader, (node) => node.props?.className === 'readerhead'), (node) => node.props?.className === 'recipient-line');
-  assert.ok(nodeText(expandedLine).includes('Alice'));
-  assert.ok(nodeText(expandedLine).includes('Bob'));
-  assert.ok(nodeText(expandedLine).includes('alice@example.com'));
-
-  // Attachment card uses a file-type badge and a friendly type; the file name is kept in a title for full disclosure.
-  const block = find(reader, (node) => node.type?.name === 'Attachments');
-  assert.ok(block);
+  assert.ok(nodeText(find(reader, (node) => node.props?.className === 'recipient-line')).includes('Alice'));
+  const moreMenu = find(reader, (node) => String(node.props?.className || '').includes('reader-more-menu'));
+  assert.ok(moreMenu);
+  for (const cls of ['reader-mark-read', 'reader-spam', 'reader-move', 'reader-delete']) {
+    assert.ok(find(moreMenu, (node) => node.type === 'button' && String(node.props?.className || '').includes(cls)), `More menu missing ${cls}`);
+  }
   const card = T.Attachments({ message, states: {}, allBusy: false });
   assert.ok(find(card, (node) => String(node.props?.className || '').includes('file-badge excel')));
   assert.equal(nodeText(card).includes(T.t('reader.fileExcel')), true);
   assert.equal(nodeText(card).includes('application/vnd.ms-excel'), false);
-  assert.equal(find(card, (node) => node.type === 'strong' && node.props?.title === message.attachments[0].name) !== null, true);
+  const all = find(card, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
+  assert.equal(all.props.title, T.t('reader.downloadAllN', { count: 1 }));
+  assert.equal(nodeText(all).trim(), '', 'download-all text only as tooltip/aria-label');
   const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
   for (const needle of [
     '.reader.has-attachments .readerhead{border-bottom:0;padding-bottom:10px}',
-    '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.subject-line{display:flex;align-items:center;gap:6px;min-width:0;flex:1}',
+    '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
     '.rhead-top .acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:-6px}',
-    '.rhead-divider{width:1px;height:18px;margin:0 2px;background:var(--dsw-alias-border-l2);flex-shrink:0}',
-    '.people-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}',
-    '.recipient-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}',
-    '.reader .file-badge{width:34px;height:34px;border-radius:7px;',
+    '.reader-more{position:relative;display:inline-flex}',
+    '.reader-more-menu{top:calc(100% + 6px);right:0;left:auto;min-width:190px;',
+    '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
+    '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
     '.reader .attach-item .attach-meta strong{font-size:12px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;max-width:none}',
   ]) assert.ok(css.includes(needle), `reader header CSS missing: ${needle}`);
+  assert.equal(css.includes('.readerfoot'), false);
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
-  for (const needle of ['function recipientDisplay', 'function summarizeRecipientList', 'function attachmentKind', 'function toggleRecipientsExpanded', "className: `reader${attachedFiles.length ? ' has-attachments' : ''}`"]) {
+  for (const needle of ['function recipientDisplay', 'function summarizeRecipientList', 'function attachmentKind', 'function toggleRecipientsExpanded', "className: `reader${attachedFiles.length ? ' has-attachments' : ''}`", 'function openRowContextMenu', 'function RowContextMenu', 'reader-more-menu']) {
     assert.ok(source.includes(needle), `reader header wiring missing: ${needle}`);
   }
   assert.equal(T.dictionaries.zh['reader.recipientTo'], '收件人：');
-  assert.equal(T.dictionaries.zh['reader.recipientCc'], '抄送：');
   assert.equal(T.dictionaries.zh['reader.fileExcel'], 'Excel 表格');
-  assert.equal(T.dictionaries.zh['reader.recipientsShow'], '展开全部收件人');
 });

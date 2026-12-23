@@ -271,8 +271,11 @@ for (const view of ['drafts', 'scheduled', 'calendar', 'contacts']) {
 const readerStart = client.indexOf('function Reader');
 const readerEnd = client.indexOf('\n    function ', readerStart + 10);
 const readerSource = client.slice(readerStart, readerEnd > readerStart ? readerEnd : undefined);
-if (readerStart < 0 || !readerSource.includes("className: 'readerfoot'")) {
-  fail('lib/client.js must render the reader footer');
+if (readerStart < 0 || !readerSource.includes('reader-more-menu')) {
+  fail('lib/client.js must render the reader header More menu');
+}
+if (readerSource.includes("className: 'readerfoot'")) {
+  fail('lib/client.js must not render the old reader footer; actions live in the header');
 }
 for (const removed of ['reader.connected', 'reader.footer']) {
   if (readerSource.includes(removed)) fail(`the reader footer must not render legacy status copy: ${removed}`);
@@ -308,7 +311,7 @@ for (const needle of [
   "void receiveMail('current')",
   "void receiveMail('all')",
   'loadList({ reset: true, force: true, keepItems: true })',
-  "target.closest('.accountswitch, .picker, .receive-split')",
+  "target.closest('.accountswitch, .picker, .receive-split, .reader-more')",
   'current.menus.receive',
   'domRefs.receiveToggle',
   'function builtinFolderLabel',
@@ -623,8 +626,10 @@ for (const needle of [
   'async function loadAudit',
   'function openAuditView',
   'row-check',
-  'row-delete',
-  'row-restore',
+  'row-hover-delete',
+  'row-context-menu',
+  'row-ctx-delete',
+  'row-ctx-restore',
   'bulkbar',
   'undo-bar',
   'list-empty-trash',
@@ -777,7 +782,7 @@ for (const selector of [
   '.mailbody p{margin:0 0 16px}',
   '.mailbody small, .dsh-flash-mail-root .mailbody font{font-size:inherit}',
   '.row:not(.has-snippet){padding-top:10px;padding-bottom:10px}',
-  '.readerfoot .btn.danger{margin-left:16px}',
+  '.row-hover-delete{width:26px;height:26px;',
   'width:clamp(300px,26vw,380px)',
   '.utility-dock{flex:0 1 auto;max-height:100%;overflow-y:auto',
 ]) {
@@ -790,7 +795,8 @@ for (const needle of ['function downloadAllAttachments', "t('reader.downloadAllN
 for (const selector of [
   '.reader .attach-block{flex:none;margin:0;',
   'max-height:min(230px,40vh)',
-  '.reader .attach-download-all{margin-left:0;padding:6px 12px;font-size:12px;gap:6px}',
+  '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
+  '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
   '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing pinned attachment rule: ${selector}`);
@@ -824,7 +830,7 @@ for (const needle of [
   'function summarizeRecipientList',
   'function attachmentKind',
   'function toggleRecipientsExpanded',
-  "className: 'rhead-divider'",
+  'reader-more-menu',
   "className: 'recipient-line'",
   "className: `reader${attachedFiles.length ? ' has-attachments' : ''}`",
   'recipientCanExpand ? h(',
@@ -839,16 +845,17 @@ if (!client.includes("h('small', { title: file.contentType || '' }, `${formatSiz
   const readerStart = client.indexOf('function Reader({ state })');
   const headerPart = readerStart >= 0 ? client.slice(readerStart, client.indexOf('h(Attachments, {', readerStart)) : '';
   if (!headerPart) fail('reader header section not found');
-  if (headerPart.includes("title: t('reader.replyAll')")) fail('reader header quick zone must omit reply-all; keep it in the footer');
-  for (const needle of ["title: t('reader.reply')", "title: t('reader.forward')", "t('reader.recipientTo')", "t('reader.recipientCc')"]) {
+  for (const needle of ["title: t('reader.reply')", "title: t('reader.forward')", "title: t('reader.replyAll')", "t('reader.recipientTo')", "t('reader.recipientCc')", "className: 'reader-more'"]) {
     if (!headerPart.includes(needle)) fail(`reader header is missing expected wiring: ${needle}`);
   }
 }
 for (const selector of [
   '.reader.has-attachments .readerhead{border-bottom:0;padding-bottom:10px}',
-  '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.subject-line{display:flex;align-items:center;gap:6px;min-width:0;flex:1}',
+  '.rhead-top h2{font-size:16px;font-weight:650;letter-spacing:-.2px;margin:0;line-height:1.45;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.rhead-top .acts{margin-left:auto;display:flex;align-items:center;gap:6px;flex-shrink:0;margin-right:-6px}',
-  '.rhead-divider{width:1px;height:18px;margin:0 2px;background:var(--dsw-alias-border-l2);flex-shrink:0}',
+  '.reader-more{position:relative;display:inline-flex}',
+  '.reader-more-menu{top:calc(100% + 6px);right:0;left:auto;min-width:190px;',
   '.people-main{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}',
   '.recipient-line{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 12px;min-width:0;font-size:11px;line-height:1.55;color:var(--dsw-alias-label-tertiary)}',
   '.reader .file-badge{width:34px;height:34px;border-radius:7px;',
@@ -877,8 +884,8 @@ if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
 }
 for (const selector of [
   '.row-check{',
-  '.row-delete',
-  '.row-restore',
+  '.row-hover-delete{',
+  '.row-context-menu{',
   '.bulkbar',
   '.undo-bar',
   '.list-empty-trash',

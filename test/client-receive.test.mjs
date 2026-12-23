@@ -161,7 +161,7 @@ function setMailState(ui, patch = {}) {
     attachmentStates: {},
     starring: {},
     pending: { refresh: false, receive: false, delete: false, send: false, save: false, schedule: false },
-    menus: { account: false, provider: false, receive: false },
+    menus: { account: false, provider: false, receive: false, readerMore: false },
     toast: { message: '', error: false, show: false },
     ...patch,
   }));
@@ -478,7 +478,7 @@ test('the receive-all menu item posts scope all, sums unread counts and keeps th
   const dict = T.dictionaries.en;
   const { ui, actions, badgeStore } = T;
   badgeStore.set(5);
-  setMailState(ui, { accounts: [primary, secondary], menus: { account: false, provider: false, receive: true } });
+  setMailState(ui, { accounts: [primary, secondary], menus: { account: false, provider: false, receive: true, readerMore: false } });
 
   let tree = T.Topbar({ state: ui.getSnapshot() });
   const menuItems = findAllTreeNodes(tree, (node) => node.type === 'button' && hasClass(node, 'menuitem'));
@@ -592,13 +592,13 @@ test('a failed receive keeps the previous status and receive menu state is wired
 
   // Menu open state is in the module-level store and closes through the shared helpers.
   actions.toggleMenu('receive');
-  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: true, readerMore: false });
   actions.toggleMenu('account');
-  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: true, provider: false, receive: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: true, provider: false, receive: false, readerMore: false });
   actions.toggleMenu('receive');
-  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: true, readerMore: false });
   actions.closeMenus();
-  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: false });
+  assert.deepEqual(JSON.parse(JSON.stringify(ui.getSnapshot().menus)), { account: false, provider: false, receive: false, readerMore: false });
 });
 
 test('receive and folder-tag copy is in both dictionaries and the wiring/CSS keeps the client rules', () => {
@@ -650,7 +650,7 @@ test('receive and folder-tag copy is in both dictionaries and the wiring/CSS kee
     'receive-menu',
     'folder-tag',
     'receive: false',
-    "target.closest('.accountswitch, .picker, .receive-split')",
+    "target.closest('.accountswitch, .picker, .receive-split, .reader-more')",
     'current.menus.receive',
   ]) {
     assert.ok(source.includes(needle), `client.js is missing ${needle}`);

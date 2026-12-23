@@ -53,13 +53,15 @@ test('attachments are pinned above the scrollable body and header offers Downloa
   assert.equal(T.t('reader.downloadAllN', { count: 2 }), 'Download all 2 attachment(s)');
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
-  assert.ok(textOf(all).includes(T.t('reader.downloadingAll')));
+  assert.equal(all.props.title, T.t('reader.downloadingAll'));
+  assert.equal(all.props['aria-label'], T.t('reader.downloadingAll'));
   assert.equal(all.props.disabled, true);
   const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
   for (const needle of [
     '.reader .attach-block{flex:none;margin:0;',
     'max-height:min(230px,40vh)',
-    '.reader .attach-download-all{margin-left:0;padding:6px 12px;font-size:12px;gap:6px}',
+    '.reader .attach-download-all{margin-left:auto;width:30px;height:30px;padding:0;flex-shrink:0}',
+    '.reader .attach-title{display:inline-flex;align-items:center;gap:6px;',
     '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
   ]) assert.ok(css.includes(needle), `attachment CSS missing ${needle}`);
   assert.equal(T.dictionaries.zh['reader.downloadAllN'], '一键下载全部{count}个附件');
@@ -82,7 +84,9 @@ test('one click downloads every attachment sequentially, summarizes success and 
   const block = T.Attachments({ message, states: T.getState().attachmentStates, allBusy: false });
   const all = find(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
   assert.ok(all);
-  assert.equal(textOf(all).includes(T.t('reader.downloadAllN', { count: 2 })), true);
+  assert.equal(all.props.title, T.t('reader.downloadAllN', { count: 2 }));
+  assert.equal(all.props['aria-label'], T.t('reader.downloadAllN', { count: 2 }));
+  assert.equal(textOf(all).includes('Download all'), false, 'button is icon-only; explanation is in title/aria-label');
   all.props.onClick();
   for (let index = 0; index < 120 && (T.getState().attachmentAllBusy || clicks.length < 2); index += 1) await tick(5);
   assert.equal(calls.length, 2);
