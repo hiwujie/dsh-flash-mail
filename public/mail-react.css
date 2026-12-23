@@ -243,6 +243,17 @@
 .dsh-flash-mail-root .attach-block{margin-top:22px;border-top:1px solid var(--dsw-alias-border-l2);padding-top:14px}
 .dsh-flash-mail-root .attach-head{font-size:11px;color:var(--dsw-alias-label-tertiary);margin-bottom:9px}
 .dsh-flash-mail-root .attach-list{display:flex;flex-wrap:wrap;gap:9px}
+.dsh-flash-mail-root .reader .attach-block{flex:none;margin:0;border-top:0;border-bottom:1px solid var(--dsw-alias-border-l2);padding:10px 24px 11px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:8px;max-height:min(230px,40vh);min-height:0;overflow:hidden}
+.dsh-flash-mail-root .reader .attach-head{display:flex;align-items:center;gap:8px;margin:0;flex:none}
+.dsh-flash-mail-root .reader .attach-title{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .reader .attach-title svg{width:14px;height:14px;color:var(--dsw-alias-label-tertiary);flex-shrink:0}
+.dsh-flash-mail-root .reader .attach-download-all{margin-left:auto;padding:4px 9px;font-size:11px}
+.dsh-flash-mail-root .reader .attach-download-all svg{width:13px;height:13px}
+.dsh-flash-mail-root .reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
+.dsh-flash-mail-root .reader .attach-item{width:100%;min-width:0}
+.dsh-flash-mail-root .reader .attach-item .attach-meta{flex:1}
+.dsh-flash-mail-root .reader .attach-state{margin-left:auto;padding-left:8px;text-align:right}
+.dsh-flash-mail-root .reader .attach-download-all:disabled{opacity:.65;cursor:progress}
 .dsh-flash-mail-root .attach-item{display:inline-flex;align-items:center;gap:9px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:8px 11px;text-decoration:none;color:var(--dsw-alias-label-primary);max-width:100%;transition:background .15s,border-color .15s}
 .dsh-flash-mail-root .attach-item:hover{background:var(--dsw-alias-bg-layer-2);border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, transparent)}
 .dsh-flash-mail-root .attach-item svg{width:15px;height:15px;color:var(--dsw-alias-state-business-primary);flex-shrink:0}

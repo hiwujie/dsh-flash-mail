@@ -783,6 +783,19 @@ for (const selector of [
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing UI polish rule: ${selector}`);
 }
+// Pinned attachment shelf and one-click Download all.
+for (const needle of ['function downloadAllAttachments', "t('reader.downloadAll')", 'attach-download-all', "t('reader.attachmentHeading',", 'h(Attachments, { message, states: state.attachmentStates || {}, allBusy: Boolean(state.attachmentAllBusy) })']) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing attachment shelf wiring: ${needle}`);
+}
+for (const selector of [
+  '.reader .attach-block{flex:none;margin:0;',
+  'max-height:min(230px,40vh)',
+  '.reader .attach-download-all{margin-left:auto;padding:4px 9px;font-size:11px}',
+  '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;min-height:0;overflow-y:auto',
+]) {
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing pinned attachment rule: ${selector}`);
+}
+if (!exists('test/client-attachments.test.mjs')) fail('missing test/client-attachments.test.mjs');
 const reactCss = read('public/mail-react.css');
 if (!reactCss.startsWith('/* SPDX-License-Identifier: AGPL-3.0-only */')) {
   fail('public/mail-react.css must start with the AGPL SPDX header');

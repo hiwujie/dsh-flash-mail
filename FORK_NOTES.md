@@ -6,6 +6,8 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- 附件栏固定（2026-12-23）：附件从 `.readerbody` 末尾移到 `.readerhead` 下方、正文上方的固定附件栏；正文独立滚动，长邮件无需滚到底。附件栏头部显示“附件 N 个”和“一键下载全部”（不再显示“点击下载”），列表为自适应网格并在 `min(230px,40vh)` 内滚动，适合附件较多场景；每项仍可单独下载。一键下载逐个复用现有 `/api/attachment` 下载接口、汇总已发起/失败数量，过程中禁用按钮。新增 `test/client-attachments.test.mjs`；当前 335 项测试通过且 verify ok。
+
 - 顶栏布局（2026-12-23）：按使用习惯去掉品牌区的“邮件”文字，仅保留图标；收信（含下拉菜单）和写邮件移到账号 `+` 按钮右侧；右侧保留搜索、通讯录、设置与 AI。AI 按钮文案改为“AI协助”（英文 AI Assist），无障碍 open/close 标签不变；阅读态仍保持回复唯一主按钮。新增 DOM 顺序与文案测试，当前 333 项测试通过且 verify ok。
 
 - UI 优化（2026-12-23）：正文 `.readerbody .mailbody` 限宽 680px 居中、14px/1.75、段间距 16px；单 `sanitizeHtml` DOM 路径清理空 div/p、折叠超过 2 个连续 `<br>`，`small/font` 继承正文字号。收信降级为次级按钮；阅读态写邮件降级，回复是唯一实心主按钮。底栏增加 spacer、删除左侧 16px 间距，保留 15 秒撤销和危险确认。无摘要列表行压缩；全部已读加可见文字；加载完隐藏底栏；搜索宽 clamp(300px,26vw,380px)，工具区可收缩滚动、文件夹区 min-height 72px；列表/详情分隔加强。仅在 IMAP 找到 Junk/Spam 文件夹时显示“标记为垃圾邮件”，复用移动接口和专门 toast；POP3/EWS/无垃圾文件夹隐藏。未做发件人可信度或钓鱼举报。当前 332 项测试通过且 verify ok。
