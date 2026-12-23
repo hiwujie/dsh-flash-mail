@@ -384,8 +384,10 @@ const reloadMailboxEnd = client.indexOf('\n    function setListError', reloadMai
 const reloadMailboxSource = client.slice(reloadMailboxStart, reloadMailboxEnd > reloadMailboxStart ? reloadMailboxEnd : undefined);
 if (reloadMailboxStart < 0 || !reloadMailboxSource) fail('lib/client.js must define reloadMailbox');
 for (const needle of [
-  'async function reloadMailbox({ force = false, keepItems = false } = {})',
+  'async function reloadMailbox({ force = false, keepItems = false, preferCache = false } = {})',
   'return await loadList({ force, keepItems });',
+  'await loadStatus({ cacheOnly: true })',
+  'await loadList({ reset: true, force: true, keepItems: true })',
 ]) {
   if (!reloadMailboxSource.includes(needle)) fail(`reloadMailbox must forward keepItems: ${needle}`);
 }
@@ -409,10 +411,15 @@ const bootStart = client.indexOf('async function boot()');
 const bootEnd = client.indexOf('\n    // ---- Navigation', bootStart);
 const bootSource = client.slice(bootStart, bootEnd > bootStart ? bootEnd : undefined);
 if (bootStart < 0 || !bootSource) fail('lib/client.js must define boot');
-if (!bootSource.includes('await Promise.all([reloadMailbox(), loadFolders(), loadAccountSignature()]);')) {
-  fail('boot must load folders and the account signature in parallel with the first mailbox fetch: Promise.all([reloadMailbox(), loadFolders(), loadAccountSignature()])');
+for (const needle of [
+  'const foldersPromise = loadFolders();',
+  'const signaturePromise = loadAccountSignature();',
+  'await reloadMailbox({ preferCache: true, keepItems: true });',
+  'void Promise.allSettled([foldersPromise, signaturePromise]);',
+]) {
+  if (!bootSource.includes(needle)) fail(`boot must render cached rows first while folders/signature and live status continue in the background: ${needle}`);
 }
-if (bootSource.includes('await reloadMailbox();')) fail('boot must not sequentially await reloadMailbox before loadFolders');
+if (bootSource.includes('await Promise.all([reloadMailbox')) fail('boot must not block the cached list on folder/signature requests');
 const refreshMailboxStart = client.indexOf('async function refreshMailbox');
 const refreshMailboxEnd = client.indexOf('\n    async function loadFolders', refreshMailboxStart);
 const refreshMailboxSource = client.slice(refreshMailboxStart, refreshMailboxEnd > refreshMailboxStart ? refreshMailboxEnd : undefined);
@@ -1034,6 +1041,39 @@ if (!/'mail-react\.css'\s*:\s*\{/.test(api)) fail('lib/api.js must serve public/
 
 // P3 scheduled sends: keep the queue, scheduler, routes and shared-service wiring in place.
 const serviceSource = read('lib/service.js');
+// Cache-first entry and bounded next-unread prefetch.
+for (const needle of [
+  'const LIST_CACHE_STALE_MS = 30 * 60 * 1000;',
+  'const MESSAGE_CACHE_MAX_ENTRY_BYTES = 16 * 1024 * 1024;',
+  'const MESSAGE_CACHE_MAX_BYTES = 64 * 1024 * 1024;',
+  'cacheOnly',
+  'async prefetchMessage(',
+  'prefetchPending',
+  'return { cached: false, prefetched: false };',
+]) {
+  if (!serviceSource.includes(needle)) fail(`lib/service.js is missing cache-first/prefetch wiring: ${needle}`);
+}
+for (const needle of [
+  "route === '/api/message/prefetch'",
+  "searchParams.get('cacheOnly') === '1'",
+  'service.prefetchMessage(',
+]) {
+  if (!api.includes(needle)) fail(`lib/api.js is missing cache-first/prefetch route: ${needle}`);
+}
+for (const needle of [
+  'MESSAGE_SNAPSHOT_MAX = 12',
+  'MESSAGE_SNAPSHOT_MAX_BYTES = 16 * 1024 * 1024',
+  'MESSAGE_PREFETCH_DELAY_MS = 1000',
+  'messageSnapshotGet',
+  'messagePrefetchTarget',
+  'runMessagePrefetch',
+  "api('unread?cacheOnly=1')",
+  "api('message/prefetch'",
+  'isPop3Account(state.account)',
+]) {
+  if (!client.includes(needle)) fail(`lib/client.js is missing cache-first/prefetch wiring: ${needle}`);
+}
+
 for (const method of ['listScheduled', 'scheduleDraft', 'cancelScheduled', 'rescheduleScheduled', 'recoverScheduled', 'processScheduledDue']) {
   if (!new RegExp(`\\b${method}\\s*\\(`).test(serviceSource)) fail(`lib/service.js must define ${method}()`);
 }
