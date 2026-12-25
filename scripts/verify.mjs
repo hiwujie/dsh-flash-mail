@@ -655,6 +655,12 @@ for (const needle of [
   'function insertComposerSignature',
   'compose-signature',
   'compose-signature-menu',
+  'SIGNATURE_TEXT_COLORS',
+  'normalizeSignatureTextColor',
+  'sig-color-popover',
+  'sig-color-swatch',
+  "type: 'color'",
+  'style="margin-top:16px"',
   'function SettingsSignaturePanel',
   'composeReminder',
   'function composerMentionsAttachmentWithoutFiles',
@@ -664,6 +670,9 @@ for (const needle of [
   'empty-trash',
 ]) {
   if (!client.includes(needle)) fail(`lib/client.js is missing P0/P1 wiring: ${needle}`);
+}
+for (const removed of ['settings.signatureColorBody', 'settings.signatureColorInvalid', "settings.signatureColorTitle"]) {
+  if (client.includes(removed)) fail(`lib/client.js still uses the old hex-color prompt: ${removed}`);
 }
 if (!p01ApiSource.includes('const movedId =')) fail('lib/api.js must return the moved destination id from /api/delete for undo');
 for (const key of [
@@ -943,6 +952,9 @@ for (const selector of [
   '.assistant-guides{',
   '.compose-html-source{',
   '.compose-separate-row{',
+  '.sig-color-popover{',
+  '.sig-color-swatch{',
+  '.compose-signature[data-signature="1"]{display:block;margin-top:16px}',
 ]) {
   if (!reactCss.includes(selector)) fail(`public/mail-react.css is missing P0/P1 selector: ${selector}`);
 }

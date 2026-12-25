@@ -21,6 +21,7 @@ function loadPlugin(activeLanguage = 'en', options = {}) {
     setTimeout,
     clearTimeout,
     fetch: options.fetch,
+    ...(options.document ? { document: options.document } : {}),
     location: { origin: 'http://localhost', search: '' },
     window: { __ModuleLoader__: { load(module) { loaded = module; } } },
   };
@@ -30,7 +31,11 @@ function loadPlugin(activeLanguage = 'en', options = {}) {
     createElement: (type, props, ...children) => ({ type, props, children }),
     useState: (value) => [typeof value === 'function' ? value() : value, () => {}],
     useEffect: () => {},
-    useRef: (value) => ({ current: value }),
+    useRef: (value) => {
+      const ref = { current: value };
+      if (options.refs) options.refs.push(ref);
+      return ref;
+    },
     Fragment: 'Fragment',
   };
   const plugin = loaded.factory(() => fakeReact);
@@ -525,6 +530,7 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   let draft = T.getComposerDraft();
   assert.ok(draft.html.includes('compose-signature'));
   assert.ok(draft.html.includes('Alice Example'));
+  assert.match(draft.html, /data-signature="1"[^>]*style="margin-top:16px"/);
   assert.equal(T.isComposerDirty(), false, 'auto signature alone is not an unsaved user edit');
   assert.ok(T.composerFields().html.includes('Alice Example'));
   let tree = T.Composer({ state: T.getState() });
@@ -550,11 +556,18 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   assert.equal(await T.actions.requestCloseComposer(), true);
   assert.equal(calls.some((call) => call.href.endsWith('/api/drafts/save')), false);
 
+  // A body and its auto signature stay adjacent but separated by the signature block's own margin.
+  T.actions.openComposer({ html: '<p>Typed body</p>' });
+  draft = T.getComposerDraft();
+  assert.match(draft.html, /<p>Typed body<\/p><div class="compose-signature" data-signature="1" data-signature-id="sig1" style="margin-top:16px">/);
+  assert.equal(draft.html.includes('<p><br></p><div class="compose-signature"'), false);
+  T.actions.discardComposerAndClose();
+
   // Plain-text new mail uses the plain-text fallback.
   calls.length = 0;
   T.actions.openComposer({ mode: 'text' });
   draft = T.getComposerDraft();
-  assert.ok(draft.text.includes('--\nAlice Example'));
+  assert.equal(draft.text, '\n\n--\nAlice Example');
   assert.equal(T.isComposerDirty(), false);
   T.actions.discardComposerAndClose();
 
@@ -598,6 +611,30 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   const settingsTree = T.SettingsSignaturePanel({ state: T.getState() });
   assert.ok(findTreeNode(settingsTree, (node) => node.type === 'button' && hasClass(node, 'sig-item')));
   assert.ok(JSON.stringify(settingsTree).includes(dict['settings.signatureAllSaved']));
+  const editorTree = T.SignatureSettingsEditor({ manager, selected: manager.items[0] });
+  const colorButton = findTreeNode(editorTree, (node) => node.type === 'button' && hasClass(node, 'sig-color-btn'));
+  assert.ok(colorButton);
+  assert.equal(colorButton.props['aria-haspopup'], 'dialog');
+  assert.equal(colorButton.props['aria-expanded'], 'false');
+  const palette = findTreeNode(editorTree, (node) => hasClass(node, 'sig-color-popover'));
+  assert.ok(palette);
+  assert.equal(palette.props.role, 'dialog');
+  assert.equal(palette.props.hidden, true);
+  const swatches = findAllTreeNodes(editorTree, (node) => node.type === 'button' && hasClass(node, 'sig-color-swatch'));
+  assert.equal(swatches.length, T.SIGNATURE_TEXT_COLORS.length);
+  assert.equal(swatches[0].props['aria-pressed'], 'true');
+  assert.equal(swatches[2].props['aria-label'], dict['settings.signatureColorChoice'].replace('{color}', dict['settings.signatureColorRed']));
+  assert.equal(swatches[2].props.style.backgroundColor, '#d93025');
+  const customColor = findTreeNode(editorTree, (node) => node.type === 'input' && node.props?.type === 'color');
+  assert.ok(customColor);
+  assert.equal(customColor.props.value, '#202124');
+  assert.ok(findAllTreeNodes(editorTree, (node) => node.type === 'input' && node.props?.type === 'text' && node.props?.value === '#8d5a06').length === 0);
+  assert.equal(T.normalizeSignatureTextColor('#D93025'), '#d93025');
+  assert.equal(T.normalizeSignatureTextColor('red'), '');
+  for (const option of T.SIGNATURE_TEXT_COLORS) {
+    assert.ok(dict[option.labelKey], option.labelKey);
+    assert.ok(T.dictionaries.zh[option.labelKey], option.labelKey);
+  }
   T.actions.closeSettings();
 
   // A newly configured reply default now auto-inserts into replies and forwards.
@@ -605,6 +642,35 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   assert.ok(T.getComposerDraft().html.includes('compose-signature'));
   assert.ok(T.getComposerDraft().html.includes('New Name'));
   T.actions.discardComposerAndClose();
+});
+
+test('signature color picker applies preset and custom colors without a hex prompt', () => {
+  const commands = [];
+  const refs = [];
+  const documentStub = {
+    execCommand(command, _ui, value) {
+      commands.push({ command, value });
+      return true;
+    },
+  };
+  const { plugin } = loadPlugin('en', { document: documentStub, refs });
+  const T = plugin.__test;
+  const tree = T.SignatureSettingsEditor({
+    manager: { saving: false, editorRevision: 0 },
+    selected: { id: 'sig1', name: 'Work', html: '<p>Alice</p>', text: 'Alice' },
+  });
+  refs[0].current = { focus() {} };
+  const swatches = findAllTreeNodes(tree, (node) => node.type === 'button' && hasClass(node, 'sig-color-swatch'));
+  const red = swatches.find((node) => node.props.style.backgroundColor === '#d93025');
+  assert.ok(red);
+  red.props.onClick();
+  assert.deepEqual(commands.pop(), { command: 'foreColor', value: '#d93025' });
+
+  const customColor = findTreeNode(tree, (node) => node.type === 'input' && node.props?.type === 'color');
+  assert.ok(customColor);
+  customColor.props.onInput({ target: { value: '#123ABC' } });
+  assert.deepEqual(commands.pop(), { command: 'foreColor', value: '#123abc' });
+  assert.equal(commands.length, 0);
 });
 
 test('external images are blocked by default, preview shows a load button, and allow is scoped to the current message', () => {

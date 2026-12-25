@@ -6,6 +6,7 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- 签名文字颜色与写信间距（2026-12-25）：签名字体颜色不再弹出十六进制输入框，改为 10 个常用色块 + 原生系统取色器；色块支持键盘、双语标签和当前颜色标记，自定义色值仍只接受 `#rrggbb` 并通过原有 `foreColor` 应用。写信时的签名块自带 16px 段前间距并写入发出 HTML；同时修正生成的签名块与“插入签名”菜单共用 `.compose-signature` 导致被设为 inline-flex 的冲突，旧草稿在编辑器中也按块级显示。移除手工插入时额外拼的 `<p><br></p>`，纯文本自动/手工签名即使正文起初为空也保留空行。新增颜色应用交互与间距断言。
 - 移除邮箱 OAuth2（2026-12-25）：依据“不再支持 OAuth2”的决定，完整删除 `lib/oauth.js`、三个 `/api/oauth/*` 路由、令牌注入、XOAUTH2 认证分支、设置页客户端 ID/密钥与授权流程、轮询样式及 `oauth4webapi` 依赖；保留密码/应用专用密码、IMAP、POP3 与 EWS。Gmail/Outlook 设置页现在先显示常驻限制提示：Gmail 不支持 OAuth，仅能在账号策略允许时使用应用专用密码（需两步验证，不能用日常 Google 密码）；Outlook 仅当组织仍允许 Exchange Online 密码或应用专用密码并开启 IMAP/SMTP 时可用，个人 Outlook.com 通常无法连接。旧 OAuth 账号迁移为未配置的 `removedAuth: 'oauth2'` 并保留在账号列表中提示用户重新输入密码或删除，不自动降级为密码登录；旧客户端 ID、密钥、未用密码与 `data/oauth-tokens.json` 在升级时清理。下方 2026-12-23 的 OAuth2 实现记录只作历史，不再代表当前能力。
 - 缓存优先首屏与下一封未读预取（2026-12-23）：对比了本机另外三个邮箱插件（`dsh-email` 的会话内详情缓存/60 秒文件夹缓存、`dsh-email-plugin` 的 SQLite 全量镜像 + UIDVALIDITY 游标 + IDLE、上游 `dsh-exchange-mail` 的加密列表/正文磁盘缓存）及 Mailspring-Sync、Thunderbird/Gloda 等方案，决定沿用现有加密磁盘缓存而不引入 SQLite/Python/IDLE。新增 `GET /api/unread?cacheOnly=1`，不触网、不写缓存，未命中返回 `{ok,cached:false}`；启动时先渲染缓存状态与列表，实时状态/文件夹/签名全部后台加载，实时计数变化才以 `keepItems` 刷新。列表 30 秒新鲜、最长 30 分钟 stale-while-revalidate；正文上限提升为单封 16 MB、内存 64 MB。渲染进程增加最近打开邮件 LRU（12 封/16 MB），再次打开立即显示快照，同时后台 `/api/message` 刷新，刷新失败保留快照。新增 `POST /api/message/prefetch`（同账号+id 单飞、不返回正文、不标记已读/不修改标记/不收集联系人），列表稳定约 1 秒后只预取已加载列表里“选中行之后的第一封未读”，没有则回退第一封未读；POP3、无未读、隐藏页面不预取，附件与整箱永不自动预取。测试 348 项通过且 verify ok。
 
@@ -83,7 +84,7 @@ npm pack --dry-run  # 确认实际打包文件
 
 `dsh-flash-mail@0.3.0` 已于 2026-12-21 发布到 npm；Trusted Publishing 已配置（npm 包 → Trusted Publisher：GitHub Actions，仓库 `hiwujie/dsh-flash-mail`，workflow 文件 `publish.yml`，允许 publish）。以后发版走 GitHub Actions 的 OIDC 发布，不需要 `NPM_TOKEN`：
 
-1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `0.9.0`），`npm run check` 确认通过。
+1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `1.0.0`），`npm run check` 确认通过。
 2. 提交并推送 `main`。
 3. 打 tag 并推送：`git tag vX.Y.Z && git push origin main --tags`。
 4. 在 GitHub 创建并发布对应的 Release（tag 选 `vX.Y.Z`）。`.github/workflows/publish.yml` 会校验 tag 与 `package.json` 版本一致，然后 `npm ci` + `npm publish`（OIDC 换取发布权限，自动生成 provenance）。
