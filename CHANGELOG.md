@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Repository cleanup and follow-up list 2026-12-25: removed the four outdated pre-React screenshots and `screenshots.json`, dropped their README embeds and stale screenshot checks, refreshed the remaining OAuth wording and screenshot guidance in `AGENTS.md`, and updated the bug-report version example. Added a **Planned work / 待完成事项** section for Exchange/EWS outgoing attachments, separate IMAP/SMTP login usernames, calendar time-zone and recurrence correctness, IMAP IDLE / EWS notifications, parallel receive-all, and IMAP starred indexing/deduplication; those items were removed from the static "not included" list.
+- Repository cleanup and follow-up list 2026-12-25: removed the four outdated pre-React screenshots and `screenshots.json`, dropped their README embeds and stale screenshot checks, refreshed the remaining OAuth wording and screenshot guidance in `AGENTS.md`, and updated the bug-report version example. Updated GitHub Actions workflow steps from `checkout@v4` / `setup-node@v4` to `checkout@v7` / `setup-node@v7` to drop the Node 20 deprecation warning. Added a **Planned work / 待完成事项** section for Exchange/EWS outgoing attachments, separate IMAP/SMTP login usernames, calendar time-zone and recurrence correctness, IMAP IDLE / EWS notifications, parallel receive-all, and IMAP starred indexing/deduplication; those items were removed from the static "not included" list.
 
 ## 1.0.0
 
