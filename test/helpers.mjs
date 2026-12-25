@@ -26,13 +26,15 @@ export function fakeResponse() {
     statusCode: 0,
     headers: {},
     body: '',
+    rawBody: Buffer.alloc(0),
     writeHead(statusCode, headers) {
       this.statusCode = statusCode;
       this.headers = headers;
     },
     end(chunk) {
       if (chunk) chunks.push(Buffer.from(chunk));
-      this.body = Buffer.concat(chunks).toString('utf8');
+      this.rawBody = Buffer.concat(chunks);
+      this.body = this.rawBody.toString('utf8');
     },
   };
 }

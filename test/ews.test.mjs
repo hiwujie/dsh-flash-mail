@@ -357,3 +357,49 @@ test('分页参数做整数与上下界收敛，避免生成非法 SOAP 属性',
   await client.listMessages({ offset: -5, limit: 999 });
   assert.match(client.calls[1].bodyXml, /MaxEntriesReturned="100" Offset="0"/);
 });
+
+test('EWS archive reads message metadata once and downloads only the visible files', async () => {
+  const client = clientWith({});
+  let metadataReads = 0;
+  const downloaded = [];
+  client.getMessage = async (id) => {
+    metadataReads += 1;
+    assert.equal(id, 'ID-1');
+    return {
+      id, subject: '合同', attachments: [
+        { id: 'A1', name: '合同.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+        { id: 'A2', name: '附件.txt', contentType: 'text/plain' },
+      ],
+    };
+  };
+  client.getAttachment = async (_id, attachment) => {
+    downloaded.push(attachment);
+    return attachment === 'A1'
+      ? { name: '合同.docx', contentType: 'application/docx', content: Buffer.from([80, 75, 1]) }
+      : { name: '附件.txt', contentType: 'text/plain', content: Buffer.from('EWS bytes') };
+  };
+  const result = await client.getAttachments('ID-1');
+  assert.equal(metadataReads, 1);
+  assert.deepEqual(downloaded, ['A1', 'A2']);
+  assert.equal(result.subject, '合同');
+  assert.deepEqual(result.attachments.map((file) => file.content), [Buffer.from([80, 75, 1]), Buffer.from('EWS bytes')]);
+});
+
+test('EWS archive cancellation does not start another attachment download', async () => {
+  const client = clientWith({});
+  const controller = new AbortController();
+  const downloaded = [];
+  client.getMessage = async () => ({
+    id: 'ID-1', subject: 'x', attachments: [
+      { id: 'A1', name: 'one.txt', contentType: 'text/plain' },
+      { id: 'A2', name: 'two.txt', contentType: 'text/plain' },
+    ],
+  });
+  client.getAttachment = async (_id, attachment) => {
+    downloaded.push(attachment);
+    controller.abort();
+    return { name: 'one.txt', contentType: 'text/plain', content: Buffer.from('one') };
+  };
+  await assert.rejects(() => client.getAttachments('ID-1', { signal: controller.signal }), (error) => error.name === 'AbortError');
+  assert.deepEqual(downloaded, ['A1']);
+});

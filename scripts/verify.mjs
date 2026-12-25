@@ -737,41 +737,45 @@ for (const file of ['test/p2-experience.test.mjs', 'test/client-p2-experience.te
   if (!exists(file)) fail(`missing ${file}`);
 }
 
-// P2 POP3 and OAuth2: concise MIT dependencies + thin adapter; no Microsoft Graph.
-if (!exists('lib/pop3.js') || !exists('lib/oauth.js')) fail('missing POP3/OAuth modules');
-if (!exists('test/p2-pop3-oauth.test.mjs')) fail('missing test/p2-pop3-oauth.test.mjs');
-if (!manifest.dependencies?.['node-pop3'] || !manifest.dependencies?.['oauth4webapi']) {
-  fail('package.json must depend on node-pop3 and oauth4webapi');
-}
+// P2 POP3 remains; OAuth2 and its dependency were removed.
+if (!exists('lib/pop3.js')) fail('missing POP3 module');
+if (exists('lib/oauth.js')) fail('lib/oauth.js must be removed');
+if (!exists('test/p2-pop3.test.mjs')) fail('missing test/p2-pop3.test.mjs');
+if (!exists('test/oauth-removal.test.mjs')) fail('missing test/oauth-removal.test.mjs');
+if (!manifest.dependencies?.['node-pop3']) fail('package.json must depend on node-pop3');
+if (manifest.dependencies?.['oauth4webapi']) fail('package.json must not depend on oauth4webapi');
+if (read('package-lock.json').includes('node_modules/oauth4webapi')) fail('lockfile still contains oauth4webapi');
 const pop3Source = read('lib/pop3.js');
 for (const needle of ['node-pop3', 'mailparser', 'UIDL', 'MAIL_UNSUPPORTED', 'readOnly: true', 'setPop3ClientFactory']) {
   if (!pop3Source.includes(needle)) fail(`lib/pop3.js is missing POP3 safety wiring: ${needle}`);
 }
 if (/client\.(?:DELE|messageDelete)\b/.test(pop3Source)) fail('POP3 adapter must stay read-only and never send DELE');
-const oauthSource = read('lib/oauth.js');
-for (const needle of ['oauth4webapi', 'calculatePKCECodeChallenge', 'authorizationCodeGrantRequest', 'refreshTokenGrantRequest', 'startOAuthFlow', 'code_challenge_method', 'OAuth 授权']) {
-  if (!oauthSource.includes(needle)) fail(`lib/oauth.js is missing OAuth PKCE/refresh wiring: ${needle}`);
+for (const needle of ['receiveProtocol', 'pop3Host', 'removedAuth']) {
+  if (!read('lib/config.js').includes(needle)) fail(`lib/config.js is missing POP3/migration field: ${needle}`);
 }
-if (/graph\.microsoft|microsoft-graph/i.test(oauthSource)) fail('OAuth implementation must not use Microsoft Graph');
-for (const needle of ['authKind', 'receiveProtocol', 'oauthClientId', 'pop3Host']) {
-  if (!read('lib/config.js').includes(needle)) fail(`lib/config.js is missing POP3/OAuth field: ${needle}`);
-}
+if (read('lib/api.js').includes('/api/oauth/')) fail('OAuth API routes must be removed');
+if (read('lib/service.js').includes('resolveOAuthAccount')) fail('OAuth service methods must be removed');
 for (const needle of [
   'function isPop3Account',
-  'startSetupOAuth',
-  'setup-oauth-start',
   'setup-toggle-btn',
-  'oauth/start',
-  'oauth/status',
   'pop3-note',
   "t('list.pop3Note')",
+  'setup-provider-warning',
+  'setup-removed-note',
+  'setup.oauthUnavailable.gmail',
+  'setup.oauthUnavailable.outlook',
+  'setup.oauthRemoved',
 ]) {
-  if (!client.includes(needle)) fail(`lib/client.js is missing POP3/OAuth UI wiring: ${needle}`);
+  if (!client.includes(needle)) fail(`lib/client.js is missing POP3 or auth-removal UI wiring: ${needle}`);
 }
-for (const selector of ['.setup-toggle-btn{', '.setup-oauth-box{', '.row.no-check{', '.pop3-note{']) {
+for (const removedNeedle of ['startSetupOAuth', 'setup-oauth-start', "oauth/start", "oauth/status", 'oauthClientId', 'authOAuth']) {
+  if (client.includes(removedNeedle)) fail(`lib/client.js still contains removed OAuth UI: ${removedNeedle}`);
+}
+for (const selector of ['.setup-toggle-btn{', '.row.no-check{', '.pop3-note{', '.setup-warning{']) {
   // Stylesheet selectors are checked below after reactCss is read.
-  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing POP3/OAuth selector: ${selector}`);
+  if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing POP3 or auth-removal selector: ${selector}`);
 }
+if (read('public/mail-react.css').includes('.setup-oauth-')) fail('public/mail-react.css still contains OAuth styles');
 
 // UI polish (2026-12-23): reading typography, hierarchy, compact rows, resize-safe tools and spam marking.
 for (const needle of [
@@ -798,20 +802,36 @@ for (const selector of [
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing UI polish rule: ${selector}`);
 }
-// Pinned attachment shelf and one-click Download all.
-for (const needle of ['function downloadAllAttachments', "t('reader.downloadAllN', { count: files.length })", 'attach-download-all', 'h(Attachments, { message, states: state.attachmentStates || {}, allBusy: Boolean(state.attachmentAllBusy) })']) {
+// Pinned attachment shelf and one-click download of one server-built ZIP.
+for (const needle of ['function downloadAttachmentArchive', "t('reader.archiveAll', { count: files.length })", 'attach-download-all', 'attach-zip-mark', 'archive: (state.attachmentArchives || {})[message.id] || null', "new URL('attachments/archive', API)", 'response.blob()', 'cancelAttachmentArchives()', 'function archiveFailureText']) {
   if (!client.includes(needle)) fail(`lib/client.js is missing attachment shelf wiring: ${needle}`);
+}
+for (const obsolete of ['function downloadAllAttachments', 'attachmentAllBusy', "t('reader.downloadAllN'"]) {
+  if (client.includes(obsolete)) fail(`lib/client.js still has sequential download-all wiring: ${obsolete}`);
 }
 for (const selector of [
   '.reader .attach-block{flex:none;margin:0;',
   'max-height:min(230px,40vh)',
   '.reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}',
-  '.reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
+  '.reader .attach-download-all{position:relative;width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
+  '.attach-zip-mark{position:absolute',
+  '.attach-download-all.failed{',
   '.reader .attach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;flex:1;min-width:0;min-height:0;overflow-y:auto',
 ]) {
   if (!read('public/mail-react.css').includes(selector)) fail(`public/mail-react.css is missing pinned attachment rule: ${selector}`);
 }
 if (!exists('test/client-attachments.test.mjs')) fail('missing test/client-attachments.test.mjs');
+for (const needle of ['ATTACHMENT_ARCHIVE_LIMITS', 'createAttachmentArchive', 'safeArchiveEntryName', 'uniqueArchiveEntryNames']) {
+  if (!read('lib/attachments-archive.js').includes(needle)) fail(`lib/attachments-archive.js is missing archive protection: ${needle}`);
+}
+if (!read('lib/api.js').includes("'/api/attachments/archive'") || !read('lib/api.js').includes("'content-type': 'application/zip'")) fail('missing server-built attachment archive route');
+if (!read('lib/service.js').includes('async getAttachmentArchive') || !read('lib/service.js').includes('activeAttachmentArchives')) fail('missing bounded archive service');
+if (!read('lib/mail.js').includes('export async function getAttachments')) fail('missing batch attachment dispatch');
+for (const file of ['lib/imap.js', 'lib/pop3.js', 'lib/ews.js']) {
+  if (!read(file).includes('getAttachments(')) fail(`${file} is missing canonical archive attachment read`);
+}
+if (!exists('test/attachments-archive.test.mjs') || !exists('test/attachment-archive-service.test.mjs')) fail('missing ZIP archive tests');
+if (!JSON.parse(read('package.json')).dependencies?.yazl) fail('missing pinned ZIP encoder dependency');
 // Per-mailbox AI workspace: directory + DSH registration title + session membership.
 for (const needle of ['function ensureMailboxWorkspace', 'function assistantSessionInWorkspace', "api(`workspace?account=${encodeURIComponent(key)}`)", 'workspace?.workspaceId', "workspaces.rename(workspaceId, title)"]) {
   if (!client.includes(needle)) fail(`lib/client.js is missing mailbox workspace wiring: ${needle}`);

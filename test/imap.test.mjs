@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  archiveAttachmentsFromParsed,
   buildFolderList,
   buildSmtpMessage,
   createImapClient,
@@ -28,6 +29,23 @@ import {
   validateFolderPath,
 } from '../lib/imap.js';
 import { MailError } from '../lib/errors.js';
+
+test('archive attachment selection matches visible files and excludes inline body images', () => {
+  const parsed = {
+    attachments: [
+      { filename: 'logo.png', contentType: 'image/png', content: Buffer.from('inline'), contentId: '<logo>', contentDisposition: 'inline' },
+      { filename: '报价.txt', contentType: 'text/plain', content: 'quoted text', size: 11, contentDisposition: 'attachment' },
+      { filename: 'data.bin', contentType: 'application/octet-stream', content: Buffer.from([0, 1, 2]) },
+      { contentType: 'text/plain', content: Buffer.from('unnamed') },
+    ],
+  };
+  const files = archiveAttachmentsFromParsed(parsed);
+  assert.deepEqual(files.map((file) => file.name), ['报价.txt', 'data.bin', 'attachment-4']);
+  assert.equal(Buffer.isBuffer(files[0].content), true);
+  assert.equal(files[0].content.toString(), 'quoted text');
+  assert.deepEqual(files[1].content, Buffer.from([0, 1, 2]));
+  assert.equal(files[2].content.toString(), 'unnamed');
+});
 
 test('message ids round-trip for special keys and safe custom folder paths and reject unsafe shapes', () => {
   const id = encodeMessageId({ accountId: 'a1', folder: 'inbox', uid: 42, uidValidity: '170' });

@@ -1,6 +1,6 @@
 {
   "name": "dsh-flash-mail",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Exchange (EWS) and IMAP/SMTP mailbox for DeepSeek Harness: provider presets, multiple accounts, sidebar client and agent CLI.",
   "license": "AGPL-3.0-only",
   "author": {
@@ -115,6 +115,9 @@
     "mailparser": "3.15.5",
     "node-pop3": "^0.15.3",
     "nodemailer": "10.6.7",
-    "oauth4webapi": "^3.8.9"
+    "yazl": "3.3.1"
+  },
+  "devDependencies": {
+    "yauzl": "3.4.0"
   }
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
+// Modified 2026-12-24: cover DSH-compatible native tool schemas and per-tool registration isolation.
 
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
@@ -122,6 +124,33 @@ function isTextResult(value) {
   return Array.isArray(value) && value.length > 0 && value.every((item) => item?.type === 'text' && typeof item.text === 'string');
 }
 
+const DSH_SCHEMA_KEYWORDS = new Set([
+  'type', 'oneOf', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const',
+  'description', 'title', 'default', 'examples',
+]);
+const DSH_SCHEMA_TYPES = new Set(['object', 'array', 'string', 'number', 'integer', 'boolean', 'null']);
+const ONE_OF_SIBLING_KEYWORDS = ['type', 'properties', 'required', 'additionalProperties', 'items', 'enum', 'const'];
+
+function assertDshCompatibleSchema(schema, path) {
+  assert.ok(schema && typeof schema === 'object' && !Array.isArray(schema), `${path} must be a schema object`);
+  for (const key of Object.keys(schema)) {
+    assert.ok(DSH_SCHEMA_KEYWORDS.has(key), `${path}.${key} is not in the DSH 0.3 JSON Schema subset`);
+  }
+  if (schema.oneOf !== undefined) {
+    for (const sibling of ONE_OF_SIBLING_KEYWORDS) assert.equal(Object.hasOwn(schema, sibling), false, `${path}.${sibling} is unsupported beside oneOf`);
+    assert.ok(Array.isArray(schema.oneOf) && schema.oneOf.length >= 2, `${path}.oneOf must contain at least two schemas`);
+    schema.oneOf.forEach((child, index) => assertDshCompatibleSchema(child, `${path}.oneOf[${index}]`));
+    return;
+  }
+  assert.ok(DSH_SCHEMA_TYPES.has(schema.type), `${path}.type must be one of the DSH-supported schema types`);
+  if (schema.type === 'object' && schema.properties !== undefined) {
+    for (const [name, child] of Object.entries(schema.properties)) {
+      assertDshCompatibleSchema(child, `${path}.properties.${name}`);
+    }
+  }
+  if (schema.type === 'array' && schema.items !== undefined) assertDshCompatibleSchema(schema.items, `${path}.items`);
+}
+
 test('buildMailTools exposes the mail_* and calendar_* tools with schemas, renderers and safe metadata', async () => {
   const service = makeService();
   const tools = buildMailTools({ service, approval: fakeApproval(), context: createAgentContext() });
@@ -173,6 +202,43 @@ test('buildMailTools exposes the mail_* and calendar_* tools with schemas, rende
   assert.equal(JSON.stringify(accounts).includes('app-password'), false);
   assert.equal('password' in account, false);
   assert.equal(isTextResult(map.get('mail_accounts').output.render({}, accounts)), true);
+});
+
+test('all native tool schemas stay within the DSH 0.3 JSON Schema subset', () => {
+  const tools = buildMailTools({ service: makeService(), approval: fakeApproval(), context: createAgentContext() });
+  for (const tool of tools) {
+    assert.equal(tool.parameters.type, 'object', `${tool.name} parameters must be object-rooted`);
+    assertDshCompatibleSchema(tool.parameters, `${tool.name}.parameters`);
+    assertDshCompatibleSchema(tool.output.schema, `${tool.name}.output.schema`);
+  }
+});
+
+test('the running DSH validator accepts every native tool schema', {
+  skip: !process.env.DSH_NODE_EXECUTABLE || !process.env.DSH_INSTALL_DIR,
+}, () => {
+  const toolsModuleUrl = new URL('../lib/tools.js', import.meta.url).href;
+  const script = `
+    import { createRequire } from 'node:module';
+    import path from 'node:path';
+    import { pathToFileURL } from 'node:url';
+    const require = createRequire(import.meta.url);
+    const mail = await import(${JSON.stringify(toolsModuleUrl)});
+    const packageDir = path.dirname(require.resolve('@deepseek-ai/dsh-tools/package.json', { paths: [process.env.DSH_INSTALL_DIR] }));
+    const dsh = await import(pathToFileURL(path.join(packageDir, 'lib', 'index.js')).href);
+    const tools = mail.buildMailTools({ service: {} });
+    for (const tool of tools) {
+      dsh.assertObjectJsonSchema(tool.parameters);
+      dsh.assertSupportedJsonSchema(tool.output.schema);
+    }
+    console.log('validated ' + tools.length + ' native tools');
+  `;
+  const result = spawnSync(process.env.DSH_NODE_EXECUTABLE, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+    timeout: 60_000,
+  });
+  assert.equal(result.status, 0, [result.error?.message, result.stderr, result.stdout].filter(Boolean).join('\n'));
+  assert.match(result.stdout, /validated 13 native tools/);
 });
 
 test('mail_search forwards structured filters and bounds paging; invalid filters are rejected', async () => {
@@ -647,6 +713,35 @@ test('registerMailTools installs every tool through ctx.effect + ctx.tools.regis
   assert.ok(labels.includes('dsh-flash-mail: mail_send'));
   assert.ok(labels.includes('dsh-flash-mail: mail_current'));
   assert.throws(() => registerMailTools({ service: makeService() }), TypeError);
+});
+
+test('registerMailTools keeps registering later tools when one definition is rejected', () => {
+  const registered = [];
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args.join(' '));
+  try {
+    const ctx = {
+      effect(callback) {
+        return callback();
+      },
+      tools: {
+        register(definition) {
+          if (definition.name === 'mail_draft') throw new TypeError('unsupported schema');
+          registered.push(definition.name);
+          return () => {};
+        },
+      },
+    };
+    const tools = registerMailTools({ ctx, service: makeService(), approval: fakeApproval(), context: createAgentContext() });
+    assert.equal(tools.length, 13);
+    assert.equal(registered.length, 12);
+    assert.equal(registered.includes('mail_draft'), false);
+    assert.ok(registered.includes('calendar_delete'));
+    assert.ok(warnings.some((line) => /mail_draft/.test(line) && /unsupported schema/.test(line)));
+  } finally {
+    console.warn = originalWarn;
+  }
 });
 
 test('apply() registers the mail_* tools when the Host exposes tools+approval and the prompt carries tool guidance', async () => {

@@ -131,7 +131,7 @@ test('legacy single-Exchange config migrates to an account list', async () => {
     assert.equal(migrated.active.endpoint, 'https://mail.example.com/EWS/Exchange.asmx');
     assert.equal(migrated.active.configured, true);
     const raw = JSON.parse(await (await import('node:fs/promises')).readFile(join(legacyHome, 'config.json'), 'utf8'));
-    assert.equal(raw.configVersion, 2);
+    assert.equal(raw.configVersion, 3);
     assert.equal(raw.accounts.length, 1);
     assert.equal(raw.accounts[0].provider, 'exchange');
   } finally {

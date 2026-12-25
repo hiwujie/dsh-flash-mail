@@ -11,12 +11,19 @@ license notices are retained here.
 - License: MIT
 - Copyright: node-pop3 contributors
 
-## oauth4webapi
+## yazl
 
-- Project: https://github.com/panva/oauth4webapi
-- Version: 3.8.9
+- Project: https://github.com/thejoshwolfe/yazl
+- Version: 3.3.1
 - License: MIT
-- Copyright: Filip Skokan
+- Copyright: yazl contributors
+
+## buffer-crc32
+
+- Project: https://github.com/brianloveswords/buffer-crc32
+- Version: 1.0.0
+- License: MIT
+- Copyright: buffer-crc32 contributors
 
 ## MIT License
 

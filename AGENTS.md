@@ -5,6 +5,7 @@
 - `dsh-flash-mail` (a secondary-development fork of `onblog/dsh-exchange-mail`) is a general-purpose Exchange (EWS) + IMAP/SMTP mailbox bundle for DeepSeek Harness. It installs and uninstalls as one bundle. Multiple accounts coexist but views never aggregate them.
 - Keep it business-neutral: no company-specific hostnames, credentials, mailboxes or workflows.
 - Use only public Host extension points: `webServer.register` with its `auth` policy, `slots`, `locale`, `shellEnv` and `systemPrompt`. The client module also receives React from the Host module loader (`require('react')`). Do not establish implicit dependencies on other plugins.
+- OAuth2 is removed as of 2026-12-25. Do not add OAuth routes, client ID/secret fields, token injection or XOAUTH2 branches. IMAP/SMTP uses passwords/app passwords only; `config.js` migrates legacy OAuth accounts to `removedAuth: 'oauth2'`, clears their old credentials and removes the old token document, and setup must show the Gmail/Outlook password limitations. Any older OAuth references below are historical and superseded by this note.
 
 ## Architecture
 

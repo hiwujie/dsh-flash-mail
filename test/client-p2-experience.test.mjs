@@ -127,7 +127,7 @@ test('AI pane shows lightweight guide buttons and fallback fills chatDraft witho
 
 test('POP3 account hides server-side folder/bulk/read/move/delete controls while keeping read and reply', () => {
   const T = loadPlugin(async () => json({ ok: true }));
-  const account = { id: 'a1', configured: true, email: 'pop@example.com', provider: '163', providerLabel: '163 邮箱', receiveProtocol: 'pop3', authKind: 'password' };
+  const account = { id: 'a1', configured: true, email: 'pop@example.com', provider: '163', providerLabel: '163 邮箱', receiveProtocol: 'pop3' };
   const msg = { id: 'pop3:abc', subject: 'POP message', from: { name: 'Alice', email: 'alice@example.com' }, receivedAt: '2026-12-22T10:00:00Z', isRead: true, isStarred: false, hasAttachments: false, bodyType: 'text', body: 'Hello', attachments: [] };
   T.ui.set(() => baseState(T, {
     account,
@@ -163,28 +163,50 @@ test('POP3 account hides server-side folder/bulk/read/move/delete controls while
   assert.ok(readerText.includes(T.t('reader.forward')));
 });
 
-test('setup validates and renders OAuth2 (Gmail) and POP3 configuration fields', () => {
+test('setup validates POP3 fields and explains Gmail and Outlook limits without OAuth controls', async () => {
   const T = loadPlugin(async () => json({ ok: true }));
   T.ui.set(() => baseState(T));
-  const providers = [{ id: 'gmail', kind: 'imap', label: 'Gmail' }, { id: '163', kind: 'imap', label: '163' }];
-  const oauthPayload = {
-    email: 'oauth@example.com', provider: 'gmail', authKind: 'oauth2', oauthClientId: 'client-id', oauthClientSecret: '',
-    imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465, password: '',
-  };
-  assert.equal(T.validateSetupPayload(oauthPayload, { providers }), '');
-  assert.equal(T.validateSetupPayload({ ...oauthPayload, oauthClientId: '' }, { providers }), T.t('setup.needOAuthClientId'));
+  const providers = [
+    { id: 'gmail', kind: 'imap', label: 'Gmail', imap: { host: 'imap.gmail.com', port: 993 }, smtp: { host: 'smtp.gmail.com', port: 465 } },
+    { id: 'outlook', kind: 'imap', label: 'Outlook', imap: { host: 'outlook.office365.com', port: 993 }, smtp: { host: 'smtp.office365.com', port: 587 } },
+    { id: '163', kind: 'imap', label: '163', imap: { host: 'imap.163.com', port: 993 }, smtp: { host: 'smtp.163.com', port: 465 }, pop3: { host: 'pop.163.com', port: 995 } },
+  ];
   const pop3Payload = {
-    email: 'pop@163.com', provider: '163', authKind: 'password', password: 'auth', receiveProtocol: 'pop3',
+    email: 'pop@163.com', provider: '163', password: 'auth', receiveProtocol: 'pop3',
     pop3Host: 'pop.163.com', pop3Port: 995, smtpHost: 'smtp.163.com', smtpPort: 465,
   };
   assert.equal(T.validateSetupPayload(pop3Payload, { providers }), '');
   assert.equal(T.validateSetupPayload({ ...pop3Payload, pop3Host: '' }, { providers }), T.t('setup.needServer'));
   T.ui.set((prev) => ({ ...prev, providers }));
-  T.actions.showSetup({ id: 'a1', provider: 'gmail', email: 'oauth@example.com', authKind: 'oauth2', oauthClientId: 'client-id', imapHost: 'imap.gmail.com', smtpHost: 'smtp.gmail.com' }, { mode: 'edit' });
-  const tree = T.SetupView({ state: T.getState() });
-  assert.ok(find(tree, (node) => node.type === 'input' && String(node.props?.className || '').includes('contact') === false && String(node.props?.value || '') === 'client-id'));
-  assert.ok(find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('setup-oauth-start')));
-  assert.equal(find(tree, (node) => node.type === 'input' && node.props?.type === 'password' && node.props?.value === undefined && node.props?.placeholder === T.t('setup.passwordPlaceholder')), null);
+  T.actions.showSetup({ provider: 'gmail', email: 'user@example.com' }, { mode: 'add' });
+  let tree = T.SetupView({ state: T.getState() });
+  let warning = find(tree, (node) => String(node.props?.className || '').includes('setup-provider-warning'));
+  assert.equal(warning.children.join(''), T.t('setup.oauthUnavailable.gmail'));
+  assert.ok(find(tree, (node) => node.type === 'input' && node.props?.type === 'password' && node.props?.placeholder === T.t('setup.passwordPlaceholder')));
+  assert.equal(find(tree, (node) => String(node.props?.className || '').includes('setup-oauth')), null);
+  assert.equal(find(tree, (node) => node.type === 'button' && /OAuth/i.test(JSON.stringify(node.children || ''))), null);
+  const gmailPayload = T.actions.setupPayload();
+  assert.equal('authKind' in gmailPayload, false);
+  assert.equal('oauthClientId' in gmailPayload, false);
+  assert.equal('oauthClientSecret' in gmailPayload, false);
+
+  T.actions.setSetupProvider('outlook');
+  tree = T.SetupView({ state: T.getState() });
+  warning = find(tree, (node) => String(node.props?.className || '').includes('setup-provider-warning'));
+  assert.equal(warning.children.join(''), T.t('setup.oauthUnavailable.outlook'));
+
+  T.actions.setSetupProvider('163');
+  tree = T.SetupView({ state: T.getState() });
+  assert.equal(find(tree, (node) => String(node.props?.className || '').includes('setup-provider-warning')), null);
+
+  T.actions.showSetup({
+    id: 'a1', provider: 'gmail', email: 'legacy@example.com', removedAuth: 'oauth2',
+    imapHost: 'imap.gmail.com', smtpHost: 'smtp.gmail.com',
+  }, { mode: 'edit' });
+  tree = T.SetupView({ state: T.getState() });
+  assert.equal(find(tree, (node) => String(node.props?.className || '').includes('setup-removed-note')).children.join(''), T.t('setup.oauthRemoved'));
+  await T.actions.runSetupTest();
+  assert.equal(T.getState().setup.status.message, T.t('setup.needPassword'));
 });
 
 test('UI polish: single reading primary, compact rows without preview, text mark-all label and stronger resize-safe styles', () => {
@@ -358,9 +380,11 @@ test('reader header puts star beside subject and Forward/Reply/ReplyAll/More on 
   assert.ok(find(card, (node) => String(node.props?.className || '').includes('file-badge excel')));
   assert.equal(nodeText(card).includes(T.t('reader.fileExcel')), true);
   assert.equal(nodeText(card).includes('application/vnd.ms-excel'), false);
-  const all = find(card, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
-  assert.equal(all.props.title, T.t('reader.downloadAllN', { count: 1 }));
-  assert.equal(nodeText(all).trim(), '', 'download-all text only as tooltip/aria-label');
+  assert.equal(find(card, (node) => String(node.props?.className || '').includes('attach-download-all')), null, 'one attachment keeps its direct original-file download');
+  const multi = T.Attachments({ message: { ...message, attachments: [...message.attachments, { id: 'f2', name: 'readme.pdf', size: 100, contentType: 'application/pdf' }] }, states: {}, archive: { status: 'packing' } });
+  const all = find(multi, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-download-all'));
+  assert.equal(all.props.title, T.t('reader.archiving', { count: 2 }));
+  assert.equal(nodeText(all).trim(), '', 'a busy archive button contains only a spinner; ZIP is shown when idle');
   const css = readFileSync(new URL('../public/mail-react.css', import.meta.url), 'utf8');
   for (const needle of [
     '.reader.has-attachments .readerhead{border-bottom:0;padding-bottom:10px}',
@@ -370,7 +394,7 @@ test('reader header puts star beside subject and Forward/Reply/ReplyAll/More on 
     '.reader-more{position:relative;display:inline-flex}',
     '.reader-more-menu{top:calc(100% + 6px);right:0;left:auto;min-width:190px;',
     '.reader .attach-row{display:flex;align-items:center;gap:10px;width:100%;min-height:0;flex:1;overflow:hidden}',
-    '.reader .attach-download-all{width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
+    '.reader .attach-download-all{position:relative;width:40px;height:40px;padding:0;margin-left:0;align-self:center;flex-shrink:0}',
     '.reader .attach-item .attach-meta strong{font-size:12px;font-weight:550;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:normal;overflow-wrap:anywhere;max-width:none}',
   ]) assert.ok(css.includes(needle), `reader header CSS missing: ${needle}`);
   assert.equal(css.includes('.readerfoot'), false);
