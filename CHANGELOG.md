@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Signature spacing and project-page refresh 2026-12-25 (after 1.0.0): HTML signatures now leave two blank lines (32px) before the body and plain-text signatures use three newlines for the same gap. Rewrote both READMEs into a shorter, user-first overview and moved the exhaustive reference to `docs/en/usage.md` and `docs/zh-CN/usage.md`. Added anonymized Chinese and English UI illustrations (`docs/images/mailbox-demo-*.png`) with fictional `demo@example.com` data.
 - Repository cleanup and follow-up list 2026-12-25: removed the four outdated pre-React screenshots and `screenshots.json`, dropped their README embeds and stale screenshot checks, refreshed the remaining OAuth wording and screenshot guidance in `AGENTS.md`, and updated the bug-report version example. Updated GitHub Actions workflow steps from `checkout@v4` / `setup-node@v4` to `checkout@v7` / `setup-node@v7` to drop the Node 20 deprecation warning. Added a **Planned work / 待完成事项** section for Exchange/EWS outgoing attachments, separate IMAP/SMTP login usernames, calendar time-zone and recurrence correctness, IMAP IDLE / EWS notifications, parallel receive-all, and IMAP starred indexing/deduplication; those items were removed from the static "not included" list.
 
 ## 1.0.0

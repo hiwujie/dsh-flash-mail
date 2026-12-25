@@ -530,7 +530,7 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   let draft = T.getComposerDraft();
   assert.ok(draft.html.includes('compose-signature'));
   assert.ok(draft.html.includes('Alice Example'));
-  assert.match(draft.html, /data-signature="1"[^>]*style="margin-top:16px"/);
+  assert.match(draft.html, /data-signature="1"[^>]*style="margin-top:32px"/);
   assert.equal(T.isComposerDirty(), false, 'auto signature alone is not an unsaved user edit');
   assert.ok(T.composerFields().html.includes('Alice Example'));
   let tree = T.Composer({ state: T.getState() });
@@ -556,10 +556,10 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   assert.equal(await T.actions.requestCloseComposer(), true);
   assert.equal(calls.some((call) => call.href.endsWith('/api/drafts/save')), false);
 
-  // A body and its auto signature stay adjacent but separated by the signature block's own margin.
+  // Two blank lines separate the body and its auto signature.
   T.actions.openComposer({ html: '<p>Typed body</p>' });
   draft = T.getComposerDraft();
-  assert.match(draft.html, /<p>Typed body<\/p><div class="compose-signature" data-signature="1" data-signature-id="sig1" style="margin-top:16px">/);
+  assert.match(draft.html, /<p>Typed body<\/p><div class="compose-signature" data-signature="1" data-signature-id="sig1" style="margin-top:32px">/);
   assert.equal(draft.html.includes('<p><br></p><div class="compose-signature"'), false);
   T.actions.discardComposerAndClose();
 
@@ -567,7 +567,7 @@ test('signature: multi-signature defaults, picker switching and settings saving'
   calls.length = 0;
   T.actions.openComposer({ mode: 'text' });
   draft = T.getComposerDraft();
-  assert.equal(draft.text, '\n\n--\nAlice Example');
+  assert.equal(draft.text, '\n\n\n--\nAlice Example');
   assert.equal(T.isComposerDirty(), false);
   T.actions.discardComposerAndClose();
 

@@ -660,7 +660,7 @@ for (const needle of [
   'sig-color-popover',
   'sig-color-swatch',
   "type: 'color'",
-  'style="margin-top:16px"',
+  'style="margin-top:32px"',
   'function SettingsSignaturePanel',
   'composeReminder',
   'function composerMentionsAttachmentWithoutFiles',
@@ -954,7 +954,7 @@ for (const selector of [
   '.compose-separate-row{',
   '.sig-color-popover{',
   '.sig-color-swatch{',
-  '.compose-signature[data-signature="1"]{display:block;margin-top:16px}',
+  '.compose-signature[data-signature="1"]{display:block;margin-top:32px}',
 ]) {
   if (!reactCss.includes(selector)) fail(`public/mail-react.css is missing P0/P1 selector: ${selector}`);
 }
@@ -1595,6 +1595,15 @@ const walk = (entry) => {
   }
 };
 for (const entry of scanRoots) walk(entry);
+
+for (const [readme, image] of [
+  ['README.md', 'docs/images/mailbox-demo-en.png'],
+  ['README.zh-CN.md', 'docs/images/mailbox-demo-zh.png'],
+]) {
+  if (!read(readme).includes(image)) fail(`${readme} must show the anonymized UI illustration ${image}`);
+  if (!exists(image)) fail(`missing UI illustration ${image}`);
+  else if (size(image) > 200 * 1024) fail(`${image} exceeds the 200 KiB page-image budget`);
+}
 
 const lockfile = 'package-lock.json';
 if (exists(lockfile)) {
