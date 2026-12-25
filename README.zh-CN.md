@@ -10,8 +10,6 @@
 
 `dsh-flash-mail` 1.0.0 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
-<img src="https://raw.githubusercontent.com/hiwujie/dsh-flash-mail/main/docs/images/mailbox-zh.png" alt="邮箱面板：账号切换、文件夹、邮件列表与阅读区" width="960">
-
 </div>
 
 ---
@@ -136,9 +134,7 @@ dsh plugin --profile web remove dsh-flash-mail
 
 顶栏邮箱下拉用于切换账号，并提供「添加邮箱」。
 
-<div align="center">
-<img src="docs/images/accounts-zh.png" alt="账号下拉：IMAP 与 Exchange 账号" width="720">
-</div>齿轮打开「邮箱设置」：可开关自动收录联系人，设置「未读角标检查间隔」的分钟数（默认 5，范围 0–1440；0 关闭自动检查；独立的「保存间隔」按钮并进行内联校验），并选择「修改邮箱账号」或「添加邮箱」。账号卡片里「添加其他邮箱」新增一个账号，「删除当前邮箱」只删除当前账号。编辑时密码留空表示沿用已保存的密码。
+点击顶栏的齿轮打开「邮箱设置」：可开关自动收录联系人，设置「未读角标检查间隔」的分钟数（默认 5，范围 0–1440；0 关闭自动检查；独立的「保存间隔」按钮并进行内联校验），并选择「修改邮箱账号」或「添加邮箱」。账号卡片里「添加其他邮箱」新增一个账号，「删除当前邮箱」只删除当前账号。编辑时密码留空表示沿用已保存的密码。
 
 账号列表保存在 `~/.dsh-flash-mail/config.json`（POSIX 下权限 `0600`）。本地通讯录、邮箱偏好、本地草稿、定时发送队列、只含元数据的发送审计日志与本地日历保存在 `~/.dsh-flash-mail/data/`（`contacts.json`、`settings.json`、`drafts.json`、`scheduled.json`、`send-audit.json`、`calendar.json`，附件字节在 `draft-attachments/` 与 `scheduled-attachments/` 下；文件 `0600`、目录 `0700`）。Agent 下载的附件也放在 `~/.dsh-flash-mail/data/downloads/`，使用生成的文件名。可用 `FLASH_MAIL_HOME` 改整个目录。接口从不返回密码，只返回 `hasPassword` 与脱敏值。
 
@@ -456,28 +452,35 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 
 改包名时必须同步改三处：`package.json` 的 `name`、`lib/client.js` 里 `__ModuleLoader__.load` 的 `id`、`cordis.patch.yml` 中插件行的 `name`。
 
+## 待完成事项
+
+以下为已确定需要跟进的能力，不计入 1.0.0 的已实现范围：
+
+- [ ] Exchange/EWS 发信附件：优先支持普通附件；内嵌图片另行评估。
+- [ ] IMAP/SMTP 使用独立登录名：登录用户名不再固定为邮箱地址。
+- [ ] 本地日历的时区/夏令时感知重复展开与 `EXDATE`/`RDATE`/`VTIMEZONE` 正确性；先保证时间计算正确，再评估 `VALARM` 提醒。
+- [ ] IMAP IDLE / EWS 实时通知：降低收信与角标更新延迟。
+- [ ] 并行收取全部邮箱：减少多账号场景下「收取全部邮箱」的等待时间。
+- [ ] IMAP 星标索引与跨文件夹去重：降低虚拟「星标」文件夹的扫描成本并消除重复项。
+
 ## 尚未实现
 
 - 编辑服务端「草稿」文件夹里的邮件：服务端草稿只读；只有写信时保存的本地草稿可编辑（不能导入或修改已有服务端草稿）。
-- 通过 Exchange/EWS 发信附件：会被拒绝（`MAIL_UNSUPPORTED`）；附件只支持 IMAP/SMTP。写信里的内嵌图片不会上传（仅支持普通附件）。
 - DSH 未运行时的定时发送：调度器运行在宿主进程里；过期条目会变成 `needs_confirm`，需要重新定时或取消回草稿。
 - CLI 定时发送：定时发送只由面板和 `/api/scheduled*` 接口管理。
 - 跨账号聚合与合并未读数。
 - 共享邮箱与代理邮箱。
-- 超出服务端文件夹列表、special-use 标记与常见名称回退范围的自定义文件夹映射；IMAP/SMTP 登录名始终是邮箱地址。
+- 超出服务端文件夹列表、special-use 标记与常见名称回退范围的自定义文件夹映射。
 - Exchange/EWS 上的文件夹管理：文件夹接口返回 `MAIL_UNSUPPORTED`，列邮件只接受四个内置文件夹键。
 - 面板中的嵌套文件夹创建：「管理文件夹」对话框只新建根级文件夹；HTTP 新建接口可传可选且已存在的 `parent` 路径。
 - CLI 文件夹管理：新建/重命名/清空/删除仅在面板与 HTTP API 提供。
 - 外部日历同步（CalDAV、Exchange/EWS 日历、Google/Outlook）、邀请/RSVP 与提醒：本地日历只把事件保存在 `calendar.json`，绝不连接日历服务。
-- 时区/夏令时感知的重复展开，以及 `EXDATE`/`RDATE`/`VALARM`/`VTIMEZONE` 处理：重复事件按 UTC 展开，这些字段会被忽略。
+- 日历提醒（`VALARM`）：本地日历不会执行通知提醒。
 - 在月视图表单中编辑重复规则、参与人或组织者：面板编辑器只覆盖标题、起止时间、全天、地点与描述；其他字段使用 HTTP API 或日历 Agent 工具。
 - CLI 日历命令：本地日历由面板、HTTP API 与日历 Agent 工具管理。
-- 推送通知或实时角标更新（IMAP IDLE、EWS 通知）：侧栏角标采用轮询；窗口获得焦点不会强制检查，隐藏文档暂停轮询，间隔为 0 会关闭自动检查。
-- 并行收取全部邮箱：**收取全部邮箱** 按配置顺序串行检查已配置账号，延迟随账号数增长；失败账号会出现在 `results` 中，并保留其旧状态/列表缓存。
 - CLI 或 Agent 工具收信命令：手动收信只在面板与 `POST /api/receive` 提供；CLI 有 `status` 但没有 `receive` 命令，也不存在原生 `mail_receive` 工具。
 - 自动创建文件夹：插件不会自行创建 IMAP 文件夹；唯一创建入口是显式「管理文件夹」操作。服务端预先存在的自定义文件夹（即使名称类似草稿）可以与映射的草稿文件夹并存，且无法仅从 IMAP 证明它由谁创建。
 - Exchange/EWS 上的星标与虚拟星标文件夹：星标接口、`filter=starred`、`folder=starred` 返回 `MAIL_UNSUPPORTED`，`isStarred` 始终为 false，面板隐藏星标控件与导航项。
-- IMAP 服务端星标索引或跨文件夹去重：虚拟星标文件夹每次请求都会扫描所有可选文件夹并搜索 `\Flagged`，账号文件夹很多或很大时可能较慢；同一封邮件若存在于多个文件夹，会按文件夹分别出现一次。
 - Exchange/EWS 的正文搜索：`body` 筛选会返回 `MAIL_UNSUPPORTED`（IMAP 支持）。收件箱/已发送/草稿/已删除之外的任意 Exchange 文件夹搜索。
 - 单独的 AI 模型/API Key：面板内助手使用宿主自己的 DSH 对话与会话。原生 Agent 工具只在宿主提供 `tools` 与 `approval` 时注册。
 - 窄屏下的邮件/AI 分栏视图：在 `max-width: 900px` 时助手侧栏占满宽度并隐藏邮件工作区，在 `max-width: 720px` 时文件夹侧栏也会隐藏。

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Repository cleanup and follow-up list 2026-12-25: removed the four outdated pre-React screenshots and `screenshots.json`, dropped their README embeds and stale screenshot checks, refreshed the remaining OAuth wording and screenshot guidance in `AGENTS.md`, and updated the bug-report version example. Added a **Planned work / 待完成事项** section for Exchange/EWS outgoing attachments, separate IMAP/SMTP login usernames, calendar time-zone and recurrence correctness, IMAP IDLE / EWS notifications, parallel receive-all, and IMAP starred indexing/deduplication; those items were removed from the static "not included" list.
+
 ## 1.0.0
 
 - Signature editing and compose spacing 2026-12-25: replaced the six-digit hex prompt for signature text color with a visual ten-color palette plus a native color picker for custom colors. Palette buttons are keyboard accessible, labelled in both languages, and custom values are validated before `foreColor` is applied. Generated HTML signatures now keep a 16px top margin inside the composer and outgoing markup, and the compose rule overrides the signature-picker's inline-flex style so old saved drafts display as blocks too. Removed the extra manual `<p><br></p>` separator; plain-text auto and manual signatures retain a blank line even when the body starts empty. Added interaction coverage for preset/custom color commands and spacing assertions.

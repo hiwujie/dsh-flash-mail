@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version / 版本
       description: dsh-flash-mail and DSH versions. / 插件与 DSH 版本。
-      placeholder: dsh-flash-mail 0.1.0, DSH 0.2.2-rc.5, macOS 15
+      placeholder: dsh-flash-mail 1.0.0, DSH 0.3.0-rc.4, macOS 15
     validations:
       required: true
   - type: textarea

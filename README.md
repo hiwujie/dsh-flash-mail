@@ -10,8 +10,6 @@
 
 `dsh-flash-mail` 1.0.0 · DSH `^0.3.0-rc.4` · macOS / Linux / Windows · AGPL-3.0-only
 
-<img src="https://raw.githubusercontent.com/hiwujie/dsh-flash-mail/main/docs/images/mailbox-en.png" alt="Mailbox panel with account switcher, folders, message list and reader" width="960">
-
 </div>
 
 ---
@@ -136,9 +134,7 @@ Open **Mail** in the sidebar. The first screen is the setup wizard:
 
 The header mailbox dropdown switches accounts and offers **Add mailbox**.
 
-<div align="center">
-<img src="docs/images/accounts-zh.png" alt="Mailbox switcher with an IMAP and an Exchange account" width="720">
-</div> The gear opens **Mailbox settings**: toggle automatic contact collection, set the **Unread badge check interval** in minutes (default 5, range 0–1440; 0 disables automatic checks; its own **Save interval** button validates inline), and choose **Edit mailbox account** or **Add mailbox**. In the account card, **Add another mailbox** adds one and **Delete this mailbox** removes only the current account. Leaving the password empty while editing keeps the stored one.
+The gear opens **Mailbox settings**: toggle automatic contact collection, set the **Unread badge check interval** in minutes (default 5, range 0–1440; 0 disables automatic checks; its own **Save interval** button validates inline), and choose **Edit mailbox account** or **Add mailbox**. In the account card, **Add another mailbox** adds one and **Delete this mailbox** removes only the current account. Leaving the password empty while editing keeps the stored one.
 
 The account list lives at `~/.dsh-flash-mail/config.json` with `0600` permissions on POSIX. The local address book, mailbox preferences, local drafts, scheduled-send queue, metadata-only send-audit log and local calendar live under `~/.dsh-flash-mail/data/` (`contacts.json`, `settings.json`, `drafts.json`, `scheduled.json`, `send-audit.json`, `calendar.json`, plus attachment bytes under `draft-attachments/` and `scheduled-attachments/`) with `0600` files inside a `0700` directory. Agent attachment downloads also go to `~/.dsh-flash-mail/data/downloads/` with generated file names. Set `FLASH_MAIL_HOME` to move the whole directory. The API never returns passwords; only `hasPassword` and masked values leave the store.
 
@@ -456,28 +452,35 @@ The embedded dictionaries retain legacy shared keys (for example `star.*` and th
 
 If you change the package name, update three places together: `name` in `package.json`, the `id` in `__ModuleLoader__.load` in `lib/client.js`, and the `name` in `cordis.patch.yml`.
 
+## Planned work
+
+These are confirmed follow-ups and are not part of the 1.0.0 implementation:
+
+- [ ] Exchange/EWS outgoing attachments: regular attachments first; inline images assessed separately.
+- [ ] A separate IMAP/SMTP login username instead of always using the mailbox address.
+- [ ] Time-zone/DST-aware recurrence expansion and correct `EXDATE`/`RDATE`/`VTIMEZONE` handling for the local calendar; get occurrence times right before considering `VALARM` reminders.
+- [ ] IMAP IDLE / EWS real-time notifications to reduce receive and badge refresh latency.
+- [ ] Parallel receive-all-mailboxes to cut the wait in multi-account setups.
+- [ ] An IMAP starred index and cross-folder deduplication to reduce virtual Starred-folder scans and duplicate rows.
+
 ## Not included
 
 - Editing items in the server-side Drafts folder: the server Drafts folder is read-only; only local drafts saved by the composer are editable (existing server drafts cannot be imported or modified).
-- Outgoing attachments through Exchange/EWS: they are rejected (`MAIL_UNSUPPORTED`); attachments work over IMAP/SMTP. Inline images in composed mail are not uploaded (regular attachments only).
 - Scheduled sending while DSH is not running: the scheduler lives in the Host process; overdue entries become `needs_confirm` and must be rescheduled or cancelled back to a draft.
 - Scheduling from the CLI: scheduled sends are managed only by the panel and the `/api/scheduled*` routes.
 - Cross-account aggregation or a combined unread total.
 - Shared mailboxes and delegate access.
-- Custom folder mapping beyond the server's folder list, special-use flags and common-name fallback; the IMAP/SMTP login username is always the email address.
+- Custom folder mapping beyond the server's folder list, special-use flags and common-name fallback.
 - Folder management on Exchange/EWS: folder routes return `MAIL_UNSUPPORTED` and only the four built-in folder keys are accepted for message listing.
 - Nested-folder creation in the panel: the Manage folders dialog creates root-level folders; the HTTP API's create route accepts an optional existing `parent` path.
 - Folder management from the CLI: create/rename/empty/delete are available in the panel and HTTP API only.
 - External calendar synchronization (CalDAV, Exchange/EWS calendar, Google/Outlook), invitations/RSVP and reminders: the local calendar stores events only in `calendar.json` and never connects to a calendar service.
-- DST/time-zone-aware recurrence expansion, and `EXDATE`/`RDATE`/`VALARM`/`VTIMEZONE` handling: recurring events expand in UTC, and those fields are ignored.
+- Calendar reminder triggers (`VALARM`): the local calendar does not run notification reminders.
 - Editing recurrence rules, attendees or the organizer in the month-view form: the panel editor covers title, start/end, all-day, location and description; use the HTTP API or calendar Agent tools for the other fields.
 - Calendar commands in the CLI: the local calendar is managed by the panel, HTTP API and calendar Agent tools.
-- Push notifications or real-time badge updates (IMAP IDLE, EWS notifications): the sidebar badge is polling-based; window focus does not force a check, hidden documents pause polling, and an interval of 0 disables automatic checks.
-- Parallel all-mailbox receive: **Receive all mailboxes** checks configured accounts sequentially in configuration order, so its latency grows with the number of accounts; a failed account is reported in `results` and leaves its prior status/list cache in place.
 - A CLI or Agent-tool receive command: manual receive is available in the panel and `POST /api/receive` only; the CLI has `status` but no `receive` command, and there is no native `mail_receive` tool.
 - Automatic folder creation: the plugin never creates IMAP folders on its own; the only creation path is the explicit **Manage folders** action. A pre-existing custom folder (even one with a draft-like name) can exist beside the server's mapped Drafts folder, and who created it cannot be proven from IMAP.
 - Starring and the Starred virtual folder on Exchange/EWS: its star API, `filter=starred` and `folder=starred` return `MAIL_UNSUPPORTED`, `isStarred` is always false, and the panel hides the star controls and nav entry.
-- A server-side starred index or cross-folder deduplication on IMAP: the Starred virtual folder scans every selectable folder for `\Flagged` on each request, so large accounts with many folders can be slow, and a message stored in more than one folder appears once per folder.
 - Body-text search on Exchange/EWS: the `body` filter returns `MAIL_UNSUPPORTED` (IMAP supports it). Search across arbitrary Exchange folders outside inbox/sent/drafts/deleted.
 - A separate AI model/API key: the in-panel assistant uses the Host's own DSH conversation and session. Native Agent tools are only registered when the Host exposes `tools` and `approval`.
 - A split mail/AI view at narrow widths: at `max-width: 900px` the assistant pane takes the full width and hides the mail workspace, and at `max-width: 720px` the folder sidebar is hidden.

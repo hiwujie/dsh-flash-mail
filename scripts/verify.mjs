@@ -1596,14 +1596,6 @@ const walk = (entry) => {
 };
 for (const entry of scanRoots) walk(entry);
 
-if (exists('screenshots.json')) {
-  const images = JSON.parse(read('screenshots.json'));
-  for (const image of images) {
-    if (!exists(image)) fail(`screenshots.json points at missing ${image}`);
-    else if (size(image) > 200 * 1024) fail(`${image} exceeds the 200 KiB page-image budget`);
-  }
-}
-
 const lockfile = 'package-lock.json';
 if (exists(lockfile)) {
   const lock = read(lockfile);
