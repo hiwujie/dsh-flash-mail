@@ -3,7 +3,7 @@
   <h1>dsh-flash-mail</h1>
   <p><strong>Your mailboxes, inside DeepSeek Harness.</strong><br>A local-first multi-account mail workspace for Exchange and IMAP/SMTP.</p>
   <p><a href="README.zh-CN.md">简体中文</a> · English</p>
-  <p><code>v1.0.0</code> · DSH <code>^0.3.0-rc.4</code> · macOS / Linux / Windows · AGPL-3.0</p>
+  <p><code>v1.0.0</code> · DSH <code>^0.3.0-rc.4 || ^0.4.0-rc.1</code> · macOS / Linux / Windows · AGPL-3.0</p>
 </div>
 
 ![dsh-flash-mail interface illustration](docs/images/mailbox-demo-en.png)
@@ -21,7 +21,7 @@
 
 ## Install
 
-Requires DSH `^0.3.0-rc.4`; the CLI and tests need Node.js `>=22`.
+Requires DSH `^0.3.0-rc.4 || ^0.4.0-rc.1`; the CLI and tests need Node.js `>=22`.
 
 ```bash
 # From npm

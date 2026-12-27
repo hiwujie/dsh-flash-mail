@@ -46,7 +46,7 @@
 
 | 项目 | 要求 |
 | --- | --- |
-| 宿主 | DSH `^0.3.0-rc.4` |
+| 宿主 | DSH `^0.3.0-rc.4 \|\| ^0.4.0-rc.1` |
 | Node.js | `>=22` |
 | 操作系统 | macOS、Linux、Windows |
 | Exchange | 暴露 HTTPS EWS 的 Exchange 或 Exchange Online |

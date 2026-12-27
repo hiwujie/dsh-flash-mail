@@ -46,7 +46,7 @@
 
 | Item | Requirement |
 | --- | --- |
-| Host | DSH `^0.3.0-rc.4` |
+| Host | DSH `^0.3.0-rc.4 \|\| ^0.4.0-rc.1` |
 | Node.js | `>=22` |
 | Operating systems | macOS, Linux, Windows |
 | Exchange | An Exchange or Exchange Online deployment that exposes EWS over HTTPS |

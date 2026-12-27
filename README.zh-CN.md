@@ -3,7 +3,7 @@
   <h1>dsh-flash-mail</h1>
   <p><strong>把邮箱留在 DeepSeek Harness 里。</strong><br>一个本地优先的多账号邮件工作台，支持 Exchange 与 IMAP/SMTP。</p>
   <p>简体中文 · <a href="README.md">English</a></p>
-  <p><code>v1.0.0</code> · DSH <code>^0.3.0-rc.4</code> · macOS / Linux / Windows · AGPL-3.0</p>
+  <p><code>v1.0.0</code> · DSH <code>^0.3.0-rc.4 || ^0.4.0-rc.1</code> · macOS / Linux / Windows · AGPL-3.0</p>
 </div>
 
 ![dsh-flash-mail 界面示意](docs/images/mailbox-demo-zh.png)
@@ -21,7 +21,7 @@
 
 ## 安装
 
-需要 DSH `^0.3.0-rc.4`；CLI 与测试需要 Node.js `>=22`。
+需要 DSH `^0.3.0-rc.4 || ^0.4.0-rc.1`；CLI 与测试需要 Node.js `>=22`。
 
 ```bash
 # 从 npm 安装

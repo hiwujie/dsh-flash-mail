@@ -27,7 +27,7 @@
     "homepage": "https://github.com/hiwujie/dsh-flash-mail",
     "repository": "https://github.com/hiwujie/dsh-flash-mail",
     "engines": {
-      "dsh": "^0.3.0-rc.4"
+      "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1"
     },
     "bundle": {
       "patch": "./cordis.patch.yml",
@@ -58,7 +58,7 @@
   },
   "engines": {
     "node": ">=22.0.0",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1"
   },
   "keywords": [
     "dsh",
