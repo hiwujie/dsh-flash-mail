@@ -22,14 +22,14 @@ const fakeMail = {
   async status() {
     return { displayName: 'INBOX', ...statusState };
   },
-  async listMessages() {
+  async listMessages(_account, options = {}) {
     listCalls += 1;
     return {
       items: [{ id: 'msg-1', subject: 'Hello', isRead: readState, hasAttachments: false }],
       total: 1,
       offset: 0,
       limit: 30,
-      folder: 'inbox',
+      folder: options.folder || 'inbox',
     };
   },
   async getMessage(_account, id) {
@@ -154,4 +154,36 @@ test('a changed mailbox count invalidates the list cache immediately', async () 
   const after = await fetch('/dsh-flash-mail/api/messages?limit=8');
   assert.equal(after.statusCode, 200);
   assert.equal(listCalls, 2, 'a new inbox count must bypass the stale list');
+});
+
+test('an inbox count change and manual receive keep other folder caches', async () => {
+  listCalls = 0;
+  statusState = { unreadCount: 0, totalCount: 1 };
+  const fresh = createApiHandler({ prefix: '/dsh-flash-mail', mail: fakeMail });
+  const fetch = async (method, url, body) => {
+    const response = fakeResponse();
+    await fresh(fakeRequest(method, url, body), response);
+    return response;
+  };
+  await fetch('GET', '/dsh-flash-mail/api/status');
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=Archive%2F2026');
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=sentitems');
+  assert.equal(listCalls, 2, 'both folder pages are cached');
+
+  statusState = { unreadCount: 2, totalCount: 3 };
+  await fetch('GET', '/dsh-flash-mail/api/status');
+  assert.equal((await fetch('GET', '/dsh-flash-mail/api/messages')).statusCode, 200);
+  assert.equal(listCalls, 3, 'the changed inbox count refetches only the inbox');
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=Archive%2F2026');
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=sentitems');
+  assert.equal(listCalls, 3, 'other folders keep their cached pages after an inbox count change');
+
+  const receive = await fetch('POST', '/dsh-flash-mail/api/receive', { scope: 'current' });
+  assert.equal(receive.statusCode, 200);
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=Archive%2F2026');
+  await fetch('GET', '/dsh-flash-mail/api/messages?folder=sentitems');
+  assert.equal(listCalls, 3, 'manual receive must not evict other folders');
+  await fetch('GET', '/dsh-flash-mail/api/messages');
+  assert.equal(listCalls, 4, 'manual receive still drops the inbox list cache');
+  statusState = { unreadCount: 0, totalCount: 1 };
 });

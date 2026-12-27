@@ -352,6 +352,35 @@ test('mail_read converts HTML to text, truncates at 20000 chars and only marks r
   assert.equal(htmlToText('<p>A&nbsp;&amp;&#39;B</p><br>C'), "A &'B\n\nC");
 });
 
+test('htmlToText keeps Markdown structure and drops signatures, hidden blocks and tracking pixels', () => {
+  const html = `<script>alert(1)</script>
+    <p>Hello <a href="https://example.com/a?b=1&amp;c=2">site</a> and <a href="javascript:alert(1)">bad</a></p>
+    <blockquote><p>Quoted line</p><p>Second quote</p></blockquote>
+    <ul><li>One</li><li>Two</li></ul>
+    <ol><li>First</li><li>Second</li></ol>
+    <table><tr><th>Name</th><th>Value</th></tr><tr><td>A</td><td>1</td></tr></table>
+    <p><img src="https://track.example/p.png" width="1" height="1"><img alt="Chart" src="https://example.com/chart.png"></p>
+    <div class="gmail_signature"><p>Secret signature</p></div>
+    <div style="display:none">hidden preheader</div>`;
+  const text = htmlToText(html);
+  assert.match(text, /Hello \[site\]\(https:\/\/example\.com\/a\?b=1&c=2\) and bad/);
+  assert.equal(text.includes('javascript:'), false);
+  assert.match(text, /^> Quoted line$/m);
+  assert.match(text, /^> Second quote$/m);
+  assert.match(text, /^- One$/m);
+  assert.match(text, /^- Two$/m);
+  assert.match(text, /^1\. First$/m);
+  assert.match(text, /^2\. Second$/m);
+  assert.match(text, /\| Name \| Value \|\n\| --- \| --- \|\n\| A \| 1 \|/);
+  assert.match(text, /\[image: Chart\]/);
+  assert.equal(text.includes('track.example'), false, 'tracking pixels are dropped');
+  assert.equal(text.includes('Secret signature'), false, 'signature wrappers are dropped');
+  assert.equal(text.includes('hidden preheader'), false, 'hidden elements are dropped');
+  assert.equal(text.includes('alert(1)'), false);
+  assert.equal(htmlToText('<a href="https://example.com">https://example.com</a>'), 'https://example.com');
+  assert.equal(htmlToText('<img src="cid:logo.png">'), '[image: logo.png]');
+});
+
 test('mail_attachment writes a sanitized file under data/downloads and never returns bytes', async () => {
   resetMailCalls();
   const service = makeService();
@@ -388,6 +417,30 @@ test('mail_contacts returns bounded contact rows', async () => {
   assert.equal(contact.name, 'Alice');
   assert.equal(contact.source, 'manual');
   assert.equal(isTextResult(tool.output.render({}, result)), true);
+});
+
+test('mail_contacts searches pinyin and pages through contacts with offset', async () => {
+  const service = makeService();
+  await service.saveContact({ email: 'zhangsan@example.com', name: '张三' });
+  await service.saveContact({ email: 'lisi@example.com', name: '李四' });
+  await service.saveContact({ email: 'wangwu@example.com', name: '王五' });
+  const tool = toolMap(buildMailTools({ service, approval: fakeApproval(), context: createAgentContext() })).get('mail_contacts');
+
+  const fullPinyin = await tool.execute({ query: 'zhangsan' }, makeExec());
+  assert.ok(fullPinyin.contacts.some((contact) => contact.email === 'zhangsan@example.com'));
+  const initials = await tool.execute({ query: 'ls' }, makeExec());
+  assert.ok(initials.contacts.some((contact) => contact.email === 'lisi@example.com'));
+  assert.equal('offset' in fullPinyin, true);
+  assert.equal('hasMore' in fullPinyin, true);
+
+  const first = await tool.execute({ limit: 2, offset: 0 }, makeExec());
+  assert.equal(first.contacts.length, 2);
+  assert.equal(first.offset, 0);
+  assert.equal(first.hasMore, true);
+  const second = await tool.execute({ limit: 2, offset: 2 }, makeExec());
+  assert.equal(second.offset, 2);
+  assert.ok(second.contacts.some((contact) => !first.contacts.some((prior) => prior.email === contact.email)));
+  assert.match(tool.output.render({}, first)[0].text, /offset 0/);
 });
 
 test('mail_draft creates and updates local drafts with files from the session cwd and never sends', async () => {
@@ -550,6 +603,54 @@ test('mail_send requires user approval and only sends on allowed-once', async ()
   assert.equal(missingCallId.reason, 'approval-unavailable');
   assert.equal(deniedApproval.requests.length, 1, 'only the denied attempt reached the approval service');
   await service.deleteDraft(secondDraft.id);
+});
+
+test('mail_send replays a completed result for the same call id without sending or approving again', async () => {
+  resetMailCalls();
+  const service = makeService();
+  const draft = await service.saveDraft({ to: ['once@example.com'], subject: 'Once', text: 'Body' });
+  const approval = fakeApproval('allowed-once');
+  const tool = toolMap(buildMailTools({ service, approval, context: createAgentContext() })).get('mail_send');
+  const exec = makeExec({ callId: 'call-idempotent-1' });
+
+  const first = await tool.execute({ id: draft.id }, exec);
+  assert.equal(first.sent, true);
+  assert.equal(mailCalls.sends.length, 1);
+  const second = await tool.execute({ id: draft.id }, exec);
+  assert.deepEqual(second, first);
+  assert.equal(mailCalls.sends.length, 1, 'a retry of the same call must not send again');
+  assert.equal(approval.requests.length, 1, 'a completed replay does not prompt again');
+
+  await assert.rejects(
+    () => tool.execute({ id: draft.id }, makeExec({ callId: 'call-idempotent-2' })),
+    (error) => error.code === 'DRAFT_NOT_FOUND',
+  );
+  assert.equal(mailCalls.sends.length, 1, 'a new call cannot resend a draft that was already sent');
+});
+
+test('mail_send deduplicates concurrent retries of the same call', async () => {
+  resetMailCalls();
+  const service = makeService();
+  const draft = await service.saveDraft({ to: ['race@example.com'], subject: 'Race', text: 'Body' });
+  let releaseApproval;
+  const gate = new Promise((resolveGate) => { releaseApproval = resolveGate; });
+  const requests = [];
+  const approval = {
+    async request(payload) {
+      requests.push(payload);
+      await gate;
+      return 'allowed-once';
+    },
+  };
+  const tool = toolMap(buildMailTools({ service, approval, context: createAgentContext() })).get('mail_send');
+  const exec = makeExec({ callId: 'call-idempotent-race' });
+  const first = tool.execute({ id: draft.id }, exec);
+  const second = tool.execute({ id: draft.id }, exec);
+  releaseApproval();
+  const [left, right] = await Promise.all([first, second]);
+  assert.deepEqual(left, right);
+  assert.equal(requests.length, 1, 'one approval covers both concurrent retries');
+  assert.equal(mailCalls.sends.length, 1, 'the draft is delivered exactly once');
 });
 
 test('mail_schedule lists without approval and requires approval for schedule/cancel/reschedule', async () => {

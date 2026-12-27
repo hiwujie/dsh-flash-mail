@@ -22,7 +22,7 @@
   },
   "dsh": {
     "manifestVersion": 1,
-    "displayName": "DSH 邮箱",
+    "displayName": "DSH Mail",
     "description": "Exchange（EWS）+ IMAP/SMTP 通用邮箱：服务商预设、多账号下拉切换、收发信、附件下载与 Agent CLI",
     "homepage": "https://github.com/hiwujie/dsh-flash-mail",
     "repository": "https://github.com/hiwujie/dsh-flash-mail",
@@ -47,6 +47,8 @@
         "@deepseek-ai/dsh-client-file-upload",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-input-trigger",
+        "@deepseek-ai/dsh-client-commands",
         "@deepseek-ai/dsh-api-session-controller",
         "@deepseek-ai/dsh-api-workspace-controller",
         "@deepseek-ai/dsh-api-workspace-files",
@@ -115,6 +117,7 @@
     "mailparser": "3.15.5",
     "node-pop3": "^0.15.3",
     "nodemailer": "10.6.7",
+    "pinyin-pro": "3.29.5",
     "yazl": "3.3.1"
   },
   "devDependencies": {

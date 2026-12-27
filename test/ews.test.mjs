@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ExchangeClient, MailError } from '../lib/ews.js';
+import { ExchangeClient, MailError, encodeFolderKey, decodeFolderKey } from '../lib/ews.js';
 import * as mail from '../lib/mail.js';
 import { parseXml } from '../lib/xml.js';
 
@@ -126,9 +126,43 @@ test('FindItem：分页参数写入 IndexedPageItemView', async () => {
   assert.match(client.calls[0].bodyXml, /MaxEntriesReturned="30" Offset="60"/);
 });
 
-test('文件夹管理：EWS 明确返回 MAIL_UNSUPPORTED，自定义文件夹列表请求返回 FOLDER_NOT_FOUND', async () => {
-  const client = clientWith({ FindItem: FIND_ITEM_OK });
-  for (const method of ['listFolders', 'createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
+test('FindFolder：发现 Inbox 子文件夹并编码为 ewsfolder 键', async () => {
+  const FIND_FOLDER_OK = `<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>
+<m:FindFolderResponse xmlns:m="m"><m:ResponseMessages><m:FindFolderResponseMessage ResponseClass="Success">
+  <m:RootFolder TotalItemsInView="2"><t:Folders xmlns:t="t">
+    <t:Folder><t:FolderId Id="FOLDER-ID/1"/><t:DisplayName>项目 Alpha</t:DisplayName><t:UnreadCount>3</t:UnreadCount><t:TotalCount>10</t:TotalCount></t:Folder>
+    <t:Folder><t:FolderId Id="F-2"/><t:DisplayName>空文件夹</t:DisplayName></t:Folder>
+  </t:Folders></m:RootFolder>
+</m:FindFolderResponseMessage></m:ResponseMessages></m:FindFolderResponse>
+</soap:Body></soap:Envelope>`;
+  const client = clientWith({ FindFolder: FIND_FOLDER_OK });
+  const result = await client.listFolders();
+  const key = encodeFolderKey('FOLDER-ID/1');
+  assert.equal(client.calls[0].action, 'FindFolder');
+  assert.match(client.calls[0].bodyXml, /DistinguishedFolderId Id="inbox"/);
+  assert.match(client.calls[0].bodyXml, /folder:DisplayName/);
+  assert.equal(result.delimiter, '/');
+  assert.deepEqual(result.folders[0], {
+    key,
+    path: key,
+    name: '项目 Alpha',
+    unreadCount: 3,
+    totalCount: 10,
+  });
+  assert.equal(result.folders[1].unreadCount, 0);
+  assert.equal(result.folders[1].totalCount, 0);
+  assert.deepEqual(decodeFolderKey(key), 'FOLDER-ID/1');
+  assert.equal(decodeFolderKey('bogus'), null);
+  assert.equal(decodeFolderKey('ewsfolder:'), null);
+});
+
+test('文件夹管理：EWS 仍拒绝创建/重命名/删除/清空；自定义文件夹可列读、搜索与移动', async () => {
+  const folderKey = encodeFolderKey('CUSTOM & <ID>');
+  const MOVE_OK = `<soap:Envelope xmlns:s="s"><s:Body><m:MoveItemResponse xmlns:m="m"><m:ResponseMessages>
+    <m:MoveItemResponseMessage ResponseClass="Success"><m:Items><t:Message xmlns:t="t"><t:ItemId Id="NEW-ID" ChangeKey="CK2"/></t:Message></m:Items></m:MoveItemResponseMessage>
+  </m:ResponseMessages></m:MoveItemResponse></s:Body></s:Envelope>`;
+  const client = clientWith({ FindItem: FIND_ITEM_OK, MoveItem: MOVE_OK });
+  for (const method of ['createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
     await assert.rejects(
       () => client[method]({ name: 'X', path: 'Archive', newName: 'Y' }),
       (error) =>
@@ -147,8 +181,24 @@ test('文件夹管理：EWS 明确返回 MAIL_UNSUPPORTED，自定义文件夹�
     (error) => error.code === 'FOLDER_NOT_FOUND' && error.status === 404,
   );
   assert.equal(client.calls.length, 0, 'unsupported folder operations and rejected folders must not send SOAP requests');
+
+  await client.listMessages({ folder: folderKey, filter: 'attach', query: '发布' });
+  assert.equal(client.calls[0].action, 'FindItem');
+  assert.match(client.calls[0].bodyXml, /<m:ParentFolderIds><t:FolderId Id="CUSTOM &amp; &lt;ID&gt;"\/><\/m:ParentFolderIds>/);
+  assert.doesNotMatch(client.calls[0].bodyXml, /DistinguishedFolderId/);
+
+  const moved = await client.moveMessage('ID-1', { to: folderKey });
+  assert.deepEqual(moved, { moved: true, rawId: 'NEW-ID', folder: folderKey });
+  assert.equal(client.calls[1].action, 'MoveItem');
+  assert.match(client.calls[1].bodyXml, /<m:ToFolderId><t:FolderId Id="CUSTOM &amp; &lt;ID&gt;"\/><\/m:ToFolderId>/);
+  await assert.rejects(
+    () => client.moveMessage('ID-1', { to: 'Archive' }),
+    (error) => error.code === 'FOLDER_NOT_FOUND' && error.status === 404,
+  );
+  assert.equal(client.calls.length, 2, 'an unknown move target must not send SOAP');
+
   await client.listMessages({ folder: 'sentitems' });
-  assert.match(client.calls[0].bodyXml, /DistinguishedFolderId Id="sentitems"/);
+  assert.match(client.calls[2].bodyXml, /DistinguishedFolderId Id="sentitems"/);
 });
 
 test('FindItem：ResponseClass 非 Success 时抛出可读错误', async () => {

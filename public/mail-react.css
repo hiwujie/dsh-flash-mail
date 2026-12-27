@@ -414,6 +414,7 @@
 .dsh-flash-mail-root .contactshead .search{flex:0 1 300px;width:300px;max-width:100%;order:0;margin-left:auto}
 .dsh-flash-mail-root .contacts-add{flex-shrink:0}
 .dsh-flash-mail-root .contactsbody{flex:1;overflow:auto;padding:16px 22px 28px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.dsh-flash-mail-root .contacts-more{display:flex;justify-content:center;padding:8px 0 4px}
 .dsh-flash-mail-root .contact-row{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;background:var(--dsw-alias-bg-layer-1);min-width:0}
 .dsh-flash-mail-root .contact-row:hover{border-color:color-mix(in srgb, var(--dsw-alias-state-business-primary) 32%, transparent);background:var(--dsw-alias-bg-layer-2)}
 .dsh-flash-mail-root .contact-row .avatar{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);flex-shrink:0}
@@ -468,6 +469,8 @@
 .dsh-flash-mail-root .settings-status{min-height:18px;margin:10px 2px 0;font-size:11px;color:var(--dsw-alias-label-tertiary)}
 .dsh-flash-mail-root .settings-status.ok{color:var(--dsw-alias-state-success-primary)}
 .dsh-flash-mail-root .settings-status.error{color:var(--dsw-alias-state-error-primary)}
+.dsh-flash-mail-root .settings-conflict{display:flex;align-items:center;gap:10px;margin:12px 2px 0;padding:10px 12px;border:1px solid var(--dsw-alias-border-l2);border-radius:8px;background:var(--dsw-alias-bg-layer-2);color:var(--dsw-alias-label-primary);font-size:12px;line-height:1.6}
+.dsh-flash-mail-root .settings-conflict .btn{margin-left:auto;flex-shrink:0}
 .dsh-flash-mail-root .settings-account{margin-top:14px;border-top:1px solid var(--dsw-alias-border-l2);padding-top:16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .dsh-flash-mail-root .settings-account-info{flex:1;min-width:0}
 .dsh-flash-mail-root .settings-account-info strong{display:block;font-size:12px;font-weight:550;color:var(--dsw-alias-label-primary)}
@@ -1230,3 +1233,25 @@
   .dsh-flash-mail-root .settings-account-choice{max-width:none}
   .dsh-flash-mail-root .settings-account-menu{left:0;right:auto;min-width:220px;max-width:min(300px,calc(100vw - 64px))}
 }
+
+/* Attachment preview */
+.dsh-flash-mail-root .reader .attach-entry{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;min-width:0}
+.dsh-flash-mail-root .reader .attach-preview{width:36px;height:36px;align-self:center;flex-shrink:0}
+.dsh-flash-mail-root .attachment-preview-scrim{z-index:85}
+.dsh-flash-mail-root .attachment-preview-dialog{width:min(960px,100%);height:min(80vh,720px);max-height:calc(100% - 32px);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.dsh-flash-mail-root .attachment-preview-head{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--dsw-alias-border-l2);min-width:0}
+.dsh-flash-mail-root .attachment-preview-heading{display:grid;gap:2px;min-width:0;flex:1}
+.dsh-flash-mail-root .attachment-preview-heading strong{font-size:13px;font-weight:600;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dsh-flash-mail-root .attachment-preview-heading small{font-size:11px;color:var(--dsw-alias-label-tertiary);line-height:1.4}
+.dsh-flash-mail-root .attachment-preview-download{flex-shrink:0}
+.dsh-flash-mail-root .attachment-preview-close{flex-shrink:0}
+.dsh-flash-mail-root .attachment-preview-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:14px 16px;overflow:auto}
+.dsh-flash-mail-root .attachment-preview-state{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--dsw-alias-label-secondary);font-size:12px;text-align:center}
+.dsh-flash-mail-root .attachment-preview-state.error{color:var(--dsw-alias-state-error-primary)}
+.dsh-flash-mail-root .attachment-preview-state p{margin:0;line-height:1.6;max-width:520px}
+.dsh-flash-mail-root .attachment-preview-image{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.dsh-flash-mail-root .attachment-preview-pdf{width:100%;height:100%;min-height:360px;border:0;border-radius:8px;background:var(--dsw-alias-bg-layer-2)}
+.dsh-flash-mail-root .attachment-preview-textwrap{display:flex;flex-direction:column;gap:8px;width:100%;height:100%;min-height:0}
+.dsh-flash-mail-root .attachment-preview-text{margin:0;flex:1;min-height:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--dsw-font-mono);font-size:12px;line-height:1.65;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);border-radius:8px;padding:12px}
+.dsh-flash-mail-root .attachment-preview-note{margin:0;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-secondary)}
+.dsh-flash-mail-root .attachment-preview-hint{margin:0;padding:8px 16px 12px;font-size:11px;line-height:1.5;color:var(--dsw-alias-label-tertiary);text-align:center}

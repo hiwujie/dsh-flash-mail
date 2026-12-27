@@ -13,11 +13,12 @@
 ## Highlights
 
 - **Many mailboxes, one sidebar** — Exchange/EWS and IMAP/SMTP accounts live side by side and switch in a click; POP3 can serve as a read-only inbox. Accounts stay separate instead of being merged together.
-- **Reading and organizing made easy** — message list, reader, attachments, search and unread badge; IMAP adds stars, folder management and a virtual Starred view. Check the current mailbox or all mailboxes on demand.
+- **Reading and organizing made easy** — message list, reader, attachments, search and unread badge; IMAP adds stars, folder management and a virtual Starred view, while Exchange/EWS can list Inbox child folders read-only and work with their messages (creating, renaming or deleting folders stays IMAP-only). Contacts search by Chinese name, full pinyin and initials with pagination. Check the current mailbox or all mailboxes on demand.
 - **Compose without detours** — recipient chips, contact suggestions, HTML/plain text, reply quotes, drag-and-drop attachments, local drafts and scheduled sending (while DSH is running). Each mailbox can keep multiple signatures with a preset color palette or native color picker; HTML signatures leave two blank lines before the body.
-- **Attachments without busywork** — download files individually or package several into one ZIP with original bytes, safe entry names and collision handling. Up to 200 entries and 100 MiB of raw content per archive.
+- **Attachments without busywork** — download files individually or package several into one ZIP with original bytes, safe entry names and collision handling. Up to 200 entries and 100 MiB of raw content per archive. A preview button on images, plain-text/CSV/JSON files and PDFs opens them in-panel; Office, spreadsheet and archive attachments stay download-only.
 - **A calendar in the same place** — local month view and agenda, event editing and `.ics` import/export; it never connects to an external calendar service.
 - **An AI assistant beside the mailbox** — uses the Host's DSH conversation and session, with native mail and calendar tools. Sending, scheduling and calendar writes always require user approval.
+- **Reference mail from a conversation** — DSH 0.4 `@mail` references and `/mail`, `/mail-sync`, `/mail-pick` commands let any session search and insert a mail reference that links back to a read-status-neutral preview. Other plugins can dispatch `dsh-flash-mail:jump`; the app asks in its own dialog before loading the target, and previewing never marks the message read.
 
 ## Install
 
@@ -60,6 +61,7 @@ See [SECURITY.md](SECURITY.md) for the full design.
 - [ ] IMAP IDLE / EWS real-time notifications
 - [ ] Parallel receive-all-mailboxes
 - [ ] IMAP starred index and cross-folder deduplication
+- [ ] In-panel preview for Office/Excel/HEIC/TIFF attachments (images, text and PDF are supported)
 
 ## More docs
 

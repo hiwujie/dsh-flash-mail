@@ -363,3 +363,50 @@ test('unread polling settings copy exists in both embedded dictionaries and the 
   assert.ok(css.includes('.dsh-flash-mail-root .settings-poll-control'));
   assert.equal(css.includes('position:fixed'), false);
 });
+
+test('settings saves stop on a same-field conflict from another window and keep local input', async () => {
+  const { fetch, calls, state: server } = createSettingsFetch({ unreadPollMinutes: 5 });
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  const { actions, ui } = T;
+  const dict = T.dictionaries.en;
+
+  await actions.loadSettings();
+  server.unreadPollMinutes = 9;
+  actions.setUnreadPollInput('15');
+  assert.equal(await actions.saveUnreadPollSettings(), false);
+  let state = ui.getSnapshot();
+  assert.equal(state.settings.saving, false);
+  assert.equal(state.settings.saved, false);
+  assert.equal(state.settings.conflict?.field, 'unreadPollMinutes');
+  assert.equal(state.settings.unreadPollInput, '15', 'the local input is kept');
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 0, 'no stale write reaches the server');
+  actions.setSettingsTab('other');
+  state = ui.getSnapshot();
+  const tree = T.SettingsPanel({ state });
+  assert.ok(JSON.stringify(tree).includes(dict['settings.conflict']));
+  const reload = findTreeNode(
+    tree,
+    (node) => node.type === 'button' && JSON.stringify(node.children).includes(dict['settings.conflictReload']),
+  );
+  assert.ok(reload, 'the conflict notice offers a reload action');
+
+  await actions.loadSettings();
+  state = ui.getSnapshot();
+  assert.equal(state.settings.unreadPollMinutes, 9);
+  assert.equal(state.settings.unreadPollInput, '9');
+  assert.equal(state.settings.conflict, null);
+
+  actions.setUnreadPollInput('15');
+  assert.equal(await actions.saveUnreadPollSettings(), true);
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 1);
+
+  await actions.loadSettings();
+  server.autoCollectContacts = false;
+  await actions.toggleAutoCollect(false);
+  state = ui.getSnapshot();
+  assert.equal(state.settings.saving, false);
+  assert.equal(state.settings.conflict?.field, 'autoCollectContacts');
+  assert.equal(state.settings.autoCollectContacts, true, 'the optimistic switch is rolled back');
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 1, 'the conflicting toggle is not written');
+});

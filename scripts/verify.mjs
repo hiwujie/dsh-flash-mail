@@ -1566,10 +1566,82 @@ const panel = read('public/mail.js');
 if (/window\.(alert|confirm|prompt)\s*\(/.test(panel)) fail('public/mail.js must not use native dialogs');
 if (/<select[\s>]/i.test(read('public/index.html'))) fail('public/index.html must not use a native select');
 
+// 2026-12-27: upstream 0.2.9 folder port, cross-plugin references and P1 helpers.
+{
+  const ewsSource = read('lib/ews.js');
+  for (const needle of ['FindFolder', 'encodeFolderKey', 'decodeFolderKey', 'folderTargetXml', 'ewsfolder:']) {
+    if (!ewsSource.includes(needle)) fail(`lib/ews.js is missing the EWS folder implementation: ${needle}`);
+  }
+  if (!/async listFolders\(\)\s*\{[\s\S]*?FindFolder/.test(ewsSource)) fail('EWS listFolders must use FindFolder');
+
+  const serviceSource = read('lib/service.js');
+  for (const needle of [
+    "folder: options.folder || 'inbox'",
+    "if ((entry.folder || 'inbox') !== 'inbox') return true;",
+    "folders: ['inbox', 'starred']",
+  ]) {
+    if (!serviceSource.includes(needle)) fail(`lib/service.js is missing folder-scoped list caching: ${needle}`);
+  }
+
+  const clientSource = read('lib/client.js');
+  for (const needle of [
+    "JUMP_EVENT = 'dsh-flash-mail:jump'",
+    'createMailInputTriggerSource',
+    'createMailCommandContributions',
+    "ctx.inject(['inputTriggers']",
+    "ctx.inject(['commandUi']",
+    'registerSource',
+    'preview=1',
+    'settings.conflict',
+    'loadMoreContacts',
+  ]) {
+    if (!clientSource.includes(needle)) fail(`lib/client.js is missing cross-session or paging support: ${needle}`);
+  }
+  if (/window\.(?:alert|confirm|prompt)\b/.test(clientSource)) fail('lib/client.js must use the in-app dialog, not native dialogs');
+
+  const toolsSource = read('lib/tools.js');
+  for (const needle of ['MAIL_SEND_CALL_CACHE', 'formatTextTable', 'trackingPixel', "offset: { type: 'number'"]) {
+    if (!toolsSource.includes(needle)) fail(`lib/tools.js is missing a 2026-12-27 tool upgrade: ${needle}`);
+  }
+
+  const contactsSource = read('lib/contacts.js');
+  for (const needle of ["from 'pinyin-pro'", 'contactPinyinKeys', 'hasMore', "['group', 'company', 'title', 'phone']"]) {
+    if (!contactsSource.includes(needle)) fail(`lib/contacts.js is missing pinyin, paging or contact details: ${needle}`);
+  }
+
+  const manifestCheck = JSON.parse(read('package.json'));
+  if (!manifestCheck.dependencies?.['pinyin-pro']) fail('package.json must declare pinyin-pro');
+  for (const pkg of ['@deepseek-ai/dsh-client-input-trigger', '@deepseek-ai/dsh-client-commands']) {
+    if (!manifestCheck.dsh?.client?.inject?.includes(pkg)) fail(`package.json must inject ${pkg}`);
+  }
+  if (!read('THIRD_PARTY_NOTICES.md').includes('pinyin-pro')) fail('THIRD_PARTY_NOTICES.md must list pinyin-pro');
+}
+
+// 2026-12-27: in-panel attachment preview (image/text/PDF) with bounded bytes and cleanup.
+{
+  const previewSource = read('lib/client.js');
+  for (const needle of [
+    'ATTACHMENT_PREVIEW_LIMITS',
+    'attachmentPreviewKind',
+    'openAttachmentPreview',
+    'closeAttachmentPreview',
+    'AttachmentPreview',
+    'attach-preview',
+    "h('embed'",
+  ]) {
+    if (!previewSource.includes(needle)) fail(`lib/client.js is missing attachment preview support: ${needle}`);
+  }
+  if (/\bh\(\s*['"]iframe['"]/.test(previewSource)) fail('lib/client.js must not use an iframe for attachment preview');
+  const previewCss = read('public/mail-react.css');
+  for (const needle of ['.attach-preview', '.attachment-preview-dialog', '.attachment-preview-text', '.attachment-preview-pdf']) {
+    if (!previewCss.includes(needle)) fail(`public/mail-react.css is missing attachment preview styling: ${needle}`);
+  }
+}
+
 const forbidden = ['<owner>', 'GPL-3.0-or-later'];
 const ALLOWED_EMAIL_DOMAINS = new Set(['example.com', 'company.com', 'users.noreply.github.com']);
 // Tests deliberately exercise provider presets with obvious alice/bob fixtures.
-const TEST_PROVIDER_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'qq.com', 'foxmail.com', '163.com', '126.com', 'yeah.net', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'ymail.com']);
+const TEST_PROVIDER_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'qq.com', 'foxmail.com', '163.com', '126.com', 'yeah.net', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com', 'icloud.com', 'me.com', 'mac.com', 'yahoo.com', 'ymail.com', 'aliyun.com', 'mail.aliyun.com', '139.com', 'zoho.com', 'zoho.eu', 'proton.me', 't-online.de', 'wp.pl']);
 const scanRoots = ['lib', 'public', 'locale', 'detail', 'docs', 'test', 'scripts', '.github', 'cordis.patch.yml', 'package.json', 'README.md', 'README.zh-CN.md', 'CHANGELOG.md', 'AGENTS.md', 'SECURITY.md'];
 const walk = (entry) => {
   if (entry.endsWith('verify.mjs')) return;

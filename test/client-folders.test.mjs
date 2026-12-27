@@ -272,7 +272,7 @@ test('custom folders load from the API, render under the built-in entries and sw
   assert.ok(JSON.stringify(listFolder).includes('Work'));
 });
 
-test('folder loading fails soft on IMAP and is skipped for EWS accounts', async () => {
+test('folder loading fails soft, and EWS lists read-only Inbox child folders', async () => {
   // IMAP: a failed folders request hides the section without breaking mail or toasting.
   let fail = true;
   const calls = [];
@@ -320,11 +320,19 @@ test('folder loading fails soft on IMAP and is skipped for EWS accounts', async 
   actions.closeFolderManager();
   assert.equal(ui.getSnapshot().folders.managing, false);
 
-  // EWS: no folders request and no custom folder UI.
+  // EWS: discovered Inbox child folders load read-only (no folder manager).
   const ewsCalls = [];
   const ewsFetch = async (url, options = {}) => {
-    ewsCalls.push({ pathname: new URL(String(url)).pathname, method: options.method || 'GET' });
-    if (String(url).includes('/api/messages')) return json({ ok: true, items: [], total: 0 });
+    const parsed = new URL(String(url));
+    ewsCalls.push({ pathname: parsed.pathname, method: options.method || 'GET' });
+    if (parsed.pathname.endsWith('/api/folders')) {
+      return json({
+        ok: true,
+        folders: [{ path: 'ewsfolder:QUJD', key: 'ewsfolder:QUJD', name: 'Inbox Child', unreadCount: 2, totalCount: 5 }],
+        delimiter: '/',
+      });
+    }
+    if (parsed.pathname.endsWith('/api/messages')) return json({ ok: true, items: [], total: 0 });
     throw new Error(`unexpected request ${url}`);
   };
   const ews = loadPlugin('en', { fetch: ewsFetch });
@@ -337,15 +345,20 @@ test('folder loading fails soft on IMAP and is skipped for EWS accounts', async 
     folder: 'inbox',
     folders: ewsT.createFoldersState(),
   }));
-  assert.equal(await ewsT.actions.loadFolders(), false);
+  assert.equal(await ewsT.actions.loadFolders(), true);
   const ewsState = ewsT.ui.getSnapshot();
-  assert.equal(ewsCalls.length, 0);
+  assert.equal(ewsCalls.filter((entry) => entry.pathname.endsWith('/api/folders')).length, 1);
   assert.equal(ewsState.folders.loaded, true);
-  assert.equal(ewsState.folders.supported, false);
-  assert.equal(ewsState.folders.items.length, 0);
+  assert.equal(ewsState.folders.supported, true);
+  assert.equal(ewsState.folders.items.length, 1);
   const ewsTree = ewsT.Folders({ state: ewsState });
-  assert.equal(JSON.stringify(ewsTree).includes(ewsT.dictionaries.en['folders.custom']), false);
+  assert.ok(JSON.stringify(ewsTree).includes(ewsT.dictionaries.en['folders.custom']));
+  assert.ok(findTreeNode(ewsTree, (node) => String(node.props?.title || '') === 'ewsfolder:QUJD'));
   assert.equal(findTreeNode(ewsTree, (node) => String(node.props?.className || '').includes('manage-folders')), null);
+  const ewsTargets = ewsT.moveTargetFolders(ewsState);
+  assert.ok(ewsTargets.some((target) => target.value === 'ewsfolder:QUJD'));
+  assert.ok(ewsTargets.some((target) => target.value === 'sentitems'));
+  assert.ok(!ewsTargets.some((target) => target.value === 'inbox'), 'the current folder is excluded');
   ewsT.actions.openFolderManager();
   assert.equal(ewsT.ui.getSnapshot().folders.managing, false);
 

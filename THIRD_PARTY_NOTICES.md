@@ -25,6 +25,13 @@ license notices are retained here.
 - License: MIT
 - Copyright: buffer-crc32 contributors
 
+## pinyin-pro
+
+- Project: https://github.com/zh-lx/pinyin-pro
+- Version: 3.29.5
+- License: MIT
+- Copyright: pinyin-pro contributors
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

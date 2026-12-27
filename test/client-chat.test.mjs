@@ -207,7 +207,9 @@ test('the keyed main slot declares the native assistant slots and activates them
   const { plugin, registered, slotInjections, injected } = loadPlugin({
     services: { sessions: fake.sessions, uiWorkspace },
   });
-  assert.deepEqual(injected, [['sessions', 'uiSession', 'uiConversation']]);
+  assert.deepEqual(injected[0], ['sessions', 'uiSession', 'uiConversation']);
+  assert.ok(injected.some((names) => names.length === 1 && names[0] === 'inputTriggers'), '@mail source is optional');
+  assert.ok(injected.some((names) => names.length === 1 && names[0] === 'commandUi'), '/mail commands are optional');
   assert.ok(slotInjections.includes('main'));
   assert.ok(slotInjections.includes('mail.agent.host'));
   assert.ok(slotInjections.includes('mail.agent.conversation'));

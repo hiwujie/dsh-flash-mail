@@ -19,7 +19,7 @@ import {
   listFoldersWithClient,
   moveMessageWithClient,
 } from '../lib/imap.js';
-import { ExchangeClient } from '../lib/ews.js';
+import { ExchangeClient, encodeFolderKey } from '../lib/ews.js';
 import { parseXml } from '../lib/xml.js';
 import {
   getSignature,
@@ -317,10 +317,19 @@ test('EWS MoveItem targets built-in folders and EmptyFolder empties Deleted Item
   assert.equal(calls[0].action, 'MoveItem');
   assert.match(calls[0].bodyXml, /<t:DistinguishedFolderId Id="inbox"\/>/);
   assert.match(calls[0].bodyXml, /<t:ItemId Id="OLD-ID"\/>/);
+
+  const customFolder = encodeFolderKey('CUSTOM-FOLDER-ID');
+  const customMove = await client.moveMessage('OLD-ID', { to: customFolder });
+  assert.deepEqual(customMove, { moved: true, rawId: 'NEW-ID', folder: customFolder });
+  assert.equal(calls[1].action, 'MoveItem');
+  assert.match(calls[1].bodyXml, /<m:ToFolderId><t:FolderId Id="CUSTOM-FOLDER-ID"\/><\/m:ToFolderId>/);
+  assert.doesNotMatch(calls[1].bodyXml, /DistinguishedFolderId/);
+
   await assert.rejects(
     () => client.moveMessage('OLD-ID', { to: 'Archive' }),
-    (error) => error.code === 'MAIL_UNSUPPORTED',
+    (error) => error.code === 'FOLDER_NOT_FOUND' && error.status === 404,
   );
+  assert.equal(calls.length, 2, 'an unknown move target must not send SOAP');
   assert.equal(await client.emptyTrash(), true);
   assert.equal(calls.at(-1).action, 'EmptyFolder');
   assert.match(calls.at(-1).bodyXml, /DeleteType="HardDelete"/);

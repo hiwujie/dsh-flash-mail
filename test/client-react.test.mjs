@@ -191,6 +191,15 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'chat.subtitle',
     'chat.title',
     'chat.unavailable',
+    'cmd.mail.description',
+    'cmd.mail.label',
+    'cmd.mailPick.description',
+    'cmd.mailPick.empty',
+    'cmd.mailPick.label',
+    'cmd.mailPick.noResults',
+    'cmd.mailPick.placeholder',
+    'cmd.mailSync.description',
+    'cmd.mailSync.label',
     'compose.addressDuplicate',
     'compose.addressInvalid',
     'compose.addressLimit',
@@ -347,6 +356,7 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'contacts.groupPlaceholder',
     'contacts.groupsLabel',
     'contacts.lastSeen',
+    'contacts.loadMore',
     'contacts.loading',
     'contacts.name',
     'contacts.namePlaceholder',
@@ -450,6 +460,12 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'folders.renamed',
     'folders.renaming',
     'folders.tools',
+    'jump.accountMissing',
+    'jump.confirmHint',
+    'jump.confirmTitle',
+    'jump.failed',
+    'jump.invalid',
+    'jump.mismatch',
     'list.bulkActions',
     'list.clearSelection',
     'list.delete',
@@ -483,6 +499,14 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'move.noTargets',
     'move.pick',
     'move.title',
+    'preview.close',
+    'preview.download',
+    'preview.loading',
+    'preview.open',
+    'preview.pdfHint',
+    'preview.retry',
+    'preview.tooLarge',
+    'preview.truncated',
     'protocol.ews',
     'protocol.imap',
     'reader.archiveAll',
@@ -581,6 +605,8 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'settings.accountTitle',
     'settings.autoCollect',
     'settings.autoCollectHint',
+    'settings.conflict',
+    'settings.conflictReload',
     'settings.currentMailbox',
     'settings.loadFailed',
     'settings.loading',
@@ -714,6 +740,8 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'toast.undoFailed',
     'topbar.backToMail',
     'topbar.contacts',
+    'trigger.mailGroup',
+    'trigger.noSubject',
   ]);
 });
 
@@ -1054,21 +1082,26 @@ test('contacts and settings actions call their endpoints and keep contacts when 
     const body = options.body ? JSON.parse(options.body) : null;
     calls.push({ href, method, body });
     if (href.includes('/api/contacts?')) {
+      const parsed = new URL(href);
+      const offset = Number(parsed.searchParams.get('offset') || 0);
+      const page = offset > 0
+        ? [{ id: 'c2', email: 'bob@example.com', name: 'Bob', source: 'manual', uses: 1, lastSeenAt: '2026-01-02T00:00:00.000Z' }]
+        : [{
+            id: 'c1',
+            email: 'alice@example.com',
+            name: 'Alice',
+            source: 'manual',
+            uses: 2,
+            lastSeenAt: '2026-01-01T00:00:00.000Z',
+          }];
       return {
         ok: true,
         json: async () => ({
           ok: true,
-          contacts: [
-            {
-              id: 'c1',
-              email: 'alice@example.com',
-              name: 'Alice',
-              source: 'manual',
-              uses: 2,
-              lastSeenAt: '2026-01-01T00:00:00.000Z',
-            },
-          ],
-          total: 1,
+          contacts: page,
+          total: 2,
+          offset,
+          hasMore: offset + page.length < 2,
         }),
       };
     }
@@ -1095,12 +1128,22 @@ test('contacts and settings actions call their endpoints and keep contacts when 
   let state = ui.getSnapshot();
   assert.equal(state.contacts.loading, false);
   assert.equal(state.contacts.loaded, true);
-  assert.equal(state.contacts.total, 1);
+  assert.equal(state.contacts.total, 2);
   assert.equal(state.contacts.items[0].email, 'alice@example.com');
   const listCall = calls.find((call) => call.href.includes('/api/contacts?'));
   assert.ok(listCall);
   assert.ok(listCall.href.includes('q=ali'));
-  assert.ok(listCall.href.includes('limit=5000'));
+  assert.ok(listCall.href.includes('limit=100'));
+  assert.ok(listCall.href.includes('offset=0'));
+  assert.equal(actions.loadMoreContacts(), true);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  state = ui.getSnapshot();
+  assert.equal(state.contacts.items.length, 2);
+  assert.equal(state.contacts.items[1].email, 'bob@example.com');
+  assert.equal(state.contacts.loadingMore, false);
+  const pageCalls = calls.filter((call) => call.href.includes('/api/contacts?'));
+  assert.ok(pageCalls.at(-1).href.includes('offset=1'));
+  assert.equal(actions.loadMoreContacts(), false, 'no further page is requested after all rows are loaded');
 
   await actions.loadSettings();
   assert.equal(ui.getSnapshot().settings.autoCollectContacts, true);

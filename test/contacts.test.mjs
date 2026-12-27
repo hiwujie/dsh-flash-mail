@@ -161,3 +161,58 @@ test('unreadCacheTtlMs derives the unread cache TTL from the configured poll int
   assert.equal(unreadCacheTtlMs('not-a-number'), 45000);
   assert.equal(unreadCacheTtlMs(null), 45000);
 });
+
+test('pinyin search, offset pagination and manual edits preserve correspondence statistics', async () => {
+  await saveContact({ email: 'zhang.xiaoming@example.com', name: '张小明', group: '财务' });
+  await saveContact({ email: 'li.si@example.com', name: '李四', company: 'Acme' });
+  await saveContact({ email: 'wang.wu@example.com', name: '王五' });
+
+  const byFullPinyin = await listContacts({ query: 'zhangxiaoming' });
+  assert.equal(byFullPinyin.contacts[0].email, 'zhang.xiaoming@example.com');
+  const byInitials = await listContacts({ query: 'zxm' });
+  assert.ok(byInitials.contacts.some((contact) => contact.email === 'zhang.xiaoming@example.com'));
+  const byOtherPinyin = await listContacts({ query: 'lisi' });
+  assert.ok(byOtherPinyin.contacts.some((contact) => contact.email === 'li.si@example.com'));
+  const byChinese = await listContacts({ query: '王五' });
+  assert.ok(byChinese.contacts.some((contact) => contact.email === 'wang.wu@example.com'));
+  const byInitials2 = await listContacts({ query: 'ww' });
+  assert.ok(byInitials2.contacts.some((contact) => contact.email === 'wang.wu@example.com'));
+
+  const firstPage = await listContacts({ limit: 2, offset: 0 });
+  assert.equal(firstPage.contacts.length, 2);
+  assert.equal(firstPage.offset, 0);
+  assert.equal(firstPage.hasMore, true);
+  const secondPage = await listContacts({ limit: 2, offset: 2 });
+  assert.equal(secondPage.contacts.length, 2);
+  assert.equal(secondPage.offset, 2);
+  assert.notDeepEqual(
+    firstPage.contacts.map((contact) => contact.email),
+    secondPage.contacts.map((contact) => contact.email),
+  );
+  const all = await listContacts({ limit: 5000, offset: 0 });
+  assert.equal(all.hasMore, false);
+  assert.equal(all.contacts.length, all.total);
+  const beyond = await listContacts({ limit: 5, offset: 9999 });
+  assert.deepEqual(beyond.contacts, []);
+  assert.equal(beyond.hasMore, false);
+  assert.equal(beyond.total, all.total);
+
+  await observeContacts([{ name: '张小明', email: 'zhang.xiaoming@example.com' }], { now: '2026-12-27T10:00:00.000Z' });
+  await observeContacts([{ name: '', email: 'zhang.xiaoming@example.com' }], { now: '2026-12-27T11:00:00.000Z' });
+  const before = (await listContacts({ query: 'zhang.xiaoming' })).contacts[0];
+  assert.equal(before.uses, 2);
+  assert.equal(before.lastSeenAt, '2026-12-27T11:00:00.000Z');
+  const edited = await saveContact({
+    email: 'zhang.xiaoming@example.com',
+    name: '张小明（财务）',
+    group: 'Finance',
+    title: 'Manager',
+  });
+  assert.equal(edited.source, 'manual');
+  assert.equal(edited.name, '张小明（财务）');
+  assert.equal(edited.group, 'Finance');
+  assert.equal(edited.title, 'Manager');
+  assert.equal(edited.uses, before.uses, 'a manual edit keeps correspondence count');
+  assert.equal(edited.firstSeenAt, before.firstSeenAt);
+  assert.equal(edited.lastSeenAt, before.lastSeenAt);
+});

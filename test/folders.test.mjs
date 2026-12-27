@@ -158,7 +158,7 @@ test('listMessages forwards custom folder paths, validates them and keys the cac
   assert.equal(listCalls, 3, 'folder mutations invalidate the account list cache');
 });
 
-test('EWS folder management reports MAIL_UNSUPPORTED and custom folders report FOLDER_NOT_FOUND', async () => {
+test('EWS folder mutations report MAIL_UNSUPPORTED and unknown folder keys report FOLDER_NOT_FOUND', async () => {
   const ewsAccount = {
     id: 'ews-1',
     provider: 'exchange',
@@ -169,7 +169,7 @@ test('EWS folder management reports MAIL_UNSUPPORTED and custom folders report F
     username: 'carol',
     domain: 'EXAMPLE',
   };
-  for (const method of ['listFolders', 'createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
+  for (const method of ['createFolder', 'renameFolder', 'deleteFolder', 'emptyFolder']) {
     await assert.rejects(
       () => mail[method](ewsAccount, { name: 'X', path: 'Archive', newName: 'Y' }),
       (error) => error.code === 'MAIL_UNSUPPORTED' && error.status === 400 && /Exchange \(EWS\) 暂不支持文件夹管理/.test(error.message),

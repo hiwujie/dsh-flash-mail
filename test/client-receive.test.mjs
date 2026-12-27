@@ -253,18 +253,31 @@ test('built-in folder labels use the real server names and duplicate custom name
   assert.equal(findTreeNode(customAlt, (node) => hasClass(node, 'folder-tag')), null, 'a non-duplicate custom folder gets no tag');
   assert.equal(textOf(folders).includes('自定义'), true);
 
-  // EWS and unsupported folder lists keep localized labels and no custom tag section.
+  // EWS lists only discovered read-only Inbox child folders: no folder manager,
+  // and localized built-in labels come from the built-ins themselves.
   setMailState(ui, { account: account('acc-1', 'me@example.com', { kind: 'ews' }), accounts: [account('acc-1', 'me@example.com', { kind: 'ews' })] });
-  ui.set((prev) => ({ ...prev, folders: { ...prev.folders, loaded: true, supported: true, items } }));
+  ui.set((prev) => ({
+    ...prev,
+    folders: {
+      ...prev.folders,
+      loaded: true,
+      supported: true,
+      items: [{ path: 'ewsfolder:QUJD', key: 'ewsfolder:QUJD', name: 'Inbox Child', unreadCount: 1, totalCount: 2 }],
+    },
+  }));
   folders = T.Folders({ state: ui.getSnapshot() });
   const ewsNav = findAllTreeNodes(folders, (node) => node.type === 'button' && hasClass(node, 'navitem'));
   assert.ok(textOf(ewsNav[2]).includes(T.t('folders.drafts')));
+  assert.ok(textOf(folders).includes('Inbox Child'));
+  assert.equal(findTreeNode(folders, (node) => hasClass(node, 'manage-folders')), null);
+
+  // Unsupported folder lists keep localized built-in labels and no custom section.
+  ui.set((prev) => ({ ...prev, folders: { ...prev.folders, loaded: true, supported: false, items } }));
+  folders = T.Folders({ state: ui.getSnapshot() });
   assert.equal(textOf(folders).includes('草稿箱'), false);
   assert.equal(findTreeNode(folders, (node) => hasClass(node, 'folder-tag')), null);
 
   setMailState(ui, {});
-  ui.set((prev) => ({ ...prev, folders: { ...prev.folders, loaded: true, supported: false, items } }));
-  folders = T.Folders({ state: ui.getSnapshot() });
   const unsupportedNav = findAllTreeNodes(folders, (node) => node.type === 'button' && hasClass(node, 'navitem'));
   assert.ok(textOf(unsupportedNav[2]).includes(T.t('folders.drafts')));
   assert.equal(textOf(folders).includes('草稿箱'), false);

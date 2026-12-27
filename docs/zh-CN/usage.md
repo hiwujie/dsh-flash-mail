@@ -7,16 +7,18 @@
 - **Exchange/EWS + IMAP/SMTP**：Exchange 使用仓库内的 EWS + NTLMv2（无 Python、无原生模块）；其他服务商统一走一条 IMAP/SMTP 核心路径。
 - **React 插槽面板**：侧栏里的邮件界面是注册到宿主 `main` 键控槽的 React 组件，并带 `sidebar.panellist` 入口与未读角标。React 由宿主提供，因此没有前端构建步骤，也不打包框架。全部面板样式都限定在 `public/mail-react.css` 的 `.dsh-flash-mail-root` 下，并使用宿主的 DSH 语义 token 与字体，而不是自带配色。
 - **共享服务层**：面板、HTTP 接口与 CLI 都走 `lib/service.js`，接口层只是薄薄的 HTTP 适配。账号仍保存在 `config.json`，通讯录、邮箱偏好、本地草稿元数据与发送审计日志则是由 `lib/store.js`、`lib/contacts.js`、`lib/drafts.js`、`lib/send-audit.js` 管理的原子 JSON 文件（`0600`），位于 `~/.dsh-flash-mail/data/`；草稿附件字节放在 `data/draft-attachments/` 下。
-- **服务商预设**：Gmail、QQ / Foxmail、163、126、Yeah、Outlook、iCloud、Yahoo、Exchange（EWS）以及自定义 IMAP/SMTP。预设只提供服务器主机名和端口。
+- **服务商预设**：内置 33 个预设（Gmail、QQ / Foxmail、163、126、188、Yeah、139、189、腾讯企业邮箱、阿里、新浪、搜狐、Outlook、iCloud、Yahoo、Fastmail、Zoho、Yandex、AOL、GMX、WEB.DE、mail.com、Mail.ru、Naver、Daum、Titan、Orange、T-Online、Seznam、WP.pl、Proton Bridge、Exchange（EWS）以及自定义 IMAP/SMTP）；预设只提供服务器主机名、端口和域名推断，仍由用户填写密码或授权码并测试连接。
 - **认证方式**：IMAP/SMTP 使用邮箱密码或应用专用密码；本版本不支持 OAuth2。Gmail 需使用应用专用密码（受账号策略限制）；Outlook 仅在组织仍允许 Exchange Online 密码或应用专用密码时可用，个人 Outlook.com 通常无法连接。
 - **多账号下拉**：收件箱、搜索、阅读、附件、未读角标和发信都只使用当前账号，不聚合。
 - **文件夹**：邮箱里的收件箱、已发送、草稿、已删除。IMAP 优先使用 special-use 标记，找不到时按常见名称回退；EWS 使用 Exchange 的保留文件夹。服务端映射到的「草稿」文件夹只读；可编辑的草稿放在「本地草稿」。
 - **文件夹标签与重名自定义文件夹**：映射到的已发送/草稿/已删除内置条目显示该 special-use 文件夹在服务端显示的名称（例如 `\Drafts` 文件夹可能显示为「草稿箱」而不是通用的本地化标签）；收件箱保持本地化，EWS 或不支持文件夹列表时也回退到本地化标签。自定义文件夹仍列在「自定义」分组下；如果自定义文件夹的显示名与任何已显示的内置标签完全相同，会追加一个弱化的 **自定义** 标签（`folders.customTag`），以便区分两个条目。
 - **侧栏导航与工具区**：顶部可滚动的文件夹区域（`.folder-scroll`）放置邮箱文件夹——收件箱、已发送、草稿、已删除、仅 IMAP 的星标邮件、自定义文件夹与「管理文件夹」。其余视图——**本地草稿**、**定时发送**、**日历**、**通讯录**与**发信审计**——放在左下角固定的 `.utility-dock` 中，以 **工具**（`folders.tools`）为分组标题，使用图标+文字 `.utility-tile` 卡片网格，当前视图会高亮。这样邮箱文件夹保持连续，并利用左下角释放出来的空间放置工具；这只是布局调整，不新增导航历史/返回栈。
-- **自定义文件夹与文件夹管理（IMAP）**：IMAP 邮箱的自定义文件夹会显示在顶部文件夹列表的内置文件夹下方；选中后可列出邮件，搜索、阅读与删除都和内置文件夹一样工作，自定义文件夹邮件的消息 ID 同样支持读取/标记/删除接口与 CLI 操作。「管理文件夹」可在应用内新建根级文件夹、重命名、清空或删除（均带确认）。INBOX 以及 special-use / 已解析的系统文件夹受保护，不能重命名、清空或删除。插件绝不会自动创建文件夹，唯一创建入口是显式的「管理文件夹」操作。服务端预先存在的文件夹（包括名称类似草稿的文件夹）可以与映射的草稿文件夹并存，且无法仅从 IMAP 证明其来源。HTTP 新建接口支持可选的已存在 `parent` 路径以创建嵌套文件夹；面板对话框只新建根级文件夹。文件夹管理仅支持 IMAP：Exchange/EWS 的文件夹接口返回 `MAIL_UNSUPPORTED`，列出邮件时也只接受四个内置文件夹键。
+- **自定义文件夹与文件夹管理（IMAP）**：IMAP 邮箱的自定义文件夹会显示在顶部文件夹列表的内置文件夹下方；选中后可列出邮件，搜索、阅读与删除都和内置文件夹一样工作，自定义文件夹邮件的消息 ID 同样支持读取/标记/删除接口与 CLI 操作。「管理文件夹」可在应用内新建根级文件夹、重命名、清空或删除（均带确认）。INBOX 以及 special-use / 已解析的系统文件夹受保护，不能重命名、清空或删除。插件绝不会自动创建文件夹，唯一创建入口是显式的「管理文件夹」操作。服务端预先存在的文件夹（包括名称类似草稿的文件夹）可以与映射的草稿文件夹并存，且无法仅从 IMAP 证明其来源。HTTP 新建接口支持可选的已存在 `parent` 路径以创建嵌套文件夹；面板对话框只新建根级文件夹。Exchange/EWS 可通过 `FindFolder` 只读列出 Inbox 子文件夹（`ewsfolder:` 键），并对其中的邮件分页、搜索、阅读、标记已读、删除与移动；新建/重命名/清空/删除文件夹仍仅支持 IMAP，EWS 的管理接口返回 `MAIL_UNSUPPORTED`，未知文件夹键返回 `FOLDER_NOT_FOUND`。
+- **跨插件引用与跳转**：接入 DSH 0.4 的可选 `inputTriggers` 与 `commandUi`：在任意会话输入 `@mail` / `@邮件` 可搜索并插入邮件引用芯片，点芯片回到邮箱预览；提供 `/mail`、`/mail-sync`、`/mail-pick` 命令。其他插件可派发 `dsh-flash-mail:jump` 事件（`{ messageId }` 或 `{ account, folder, uid, uidValidity, subject }`），插件用应用内确认框征得同意后校验并打开预览，不标记已读、不收录联系人。
+- **列表缓存按文件夹隔离**：列表缓存条目记录文件夹；收件箱计数变化与手动收信不再清空其他文件夹的缓存，`invalidateListCache` 支持按文件夹定向失效。
 - **结构化搜索**：面板搜索框在当前文件夹（内置或自定义）内做主题/发件人的自由搜索；HTTP API 与原生 `mail_search` 工具还支持 `from`、`subject`、`body` 与 `since`/`until` 筛选（文本筛选最多 200 字符；日期用 `YYYY-MM-DD` 或 ISO 8601）。IMAP 全部在服务端执行；Exchange/EWS 支持发件人/主题/日期，`body` 会返回 `MAIL_UNSUPPORTED` 而不是静默忽略。未读/带附件/星标筛选保留（星标仅 IMAP），IMAP 带附件筛选读取 BODYSTRUCTURE。
 - **阅读区**：先移除脚本、样式、SVG/MathML、表单、媒体、事件属性与 `javascript:` 链接，再用宿主的语义 token 排版，因此随宿主主题变化。`cid:` 内嵌图片走附件接口；外链图片默认拦截，显示提示条和仅对当前邮件有效的「加载外部图片」按钮（切换邮件后重置）；失效图片降级为一行说明。阅读区底栏只保留邮件操作（回复、回复全部、转发、移动到文件夹、已删除中的恢复、删除），不再重复连接/协议状态；连接状态显示在顶栏圆点。
-- **附件**：单个附件仍直接下载，带实时百分比与「已保存」状态，失败可重试。有多个可见附件时，附件条左端的紧凑 **ZIP** 按钮一次请求只保存一个压缩包，不再逐个触发下载。服务端按阅读区展示的附件集合打包（不含正文内联图片），保留原始字节和名称；包内使用安全的平铺 UTF-8 文件名，重名按顺序加数字后缀，不写临时文件。限制为每包最多 200 个附件、实际内容合计 100 MiB、ZIP 输出 110 MiB；超限时明确说明原因，单件下载仍可用。打包任务在切换邮件、文件夹或 DSH 面板后继续，切换账号或退出会取消并丢弃迟到结果。只有一个附件时继续下载原文件，不套 ZIP。
+- **附件**：单个附件仍直接下载，带实时百分比与「已保存」状态，失败可重试。有多个可见附件时，附件条左端的紧凑 **ZIP** 按钮一次请求只保存一个压缩包，不再逐个触发下载。服务端按阅读区展示的附件集合打包（不含正文内联图片），保留原始字节和名称；包内使用安全的平铺 UTF-8 文件名，重名按顺序加数字后缀，不写临时文件。限制为每包最多 200 个附件、实际内容合计 100 MiB、ZIP 输出 110 MiB；超限时明确说明原因，单件下载仍可用。打包任务在切换邮件、文件夹或 DSH 面板后继续，切换账号或退出会取消并丢弃迟到结果。只有一个附件时继续下载原文件，不套 ZIP。可预览的附件（图片、纯文本/CSV/JSON/XML/代码文件、PDF）在附件卡片右侧显示预览按钮；点击后在面板内对话框中查看：图片/PDF 使用 Blob URL，文本只按纯文本显示。上限：图片 20 MiB、PDF 25 MiB、文本 2 MiB（最多显示前 200,000 字符）；超限或加载失败会给出提示并可下载。SVG 只作为 `<img>` 静态图片显示；Office、电子表格（xlsx 等）、HEIC/TIFF、压缩包与未知类型仍只提供下载。PDF 使用浏览器内嵌查看器，若无法显示可下载后用本机阅读器打开。关闭预览、切换邮件/文件夹/账号会释放 Blob URL；加载中关闭会取消请求。
 - **发信附件**：在写信面板添加文件，立即上传到本地草稿存储，并随草稿通过 IMAP/SMTP 发出。最多 20 个附件，单个与合计均不超过 25 MiB（纯文本 / HTML 正文各不超过 2 MiB）。Exchange/EWS 会以 `MAIL_UNSUPPORTED` 拒绝附件，不会发出任何内容。写信里的内嵌图片不会上传。
 - **写信**：新写、回复、回复全部与转发默认使用 HTML（加粗、斜体、下划线、列表、链接；只有纯文本的已保存草稿仍以纯文本打开），支持收件人 / 抄送 / 密送，回复与回复全部会带上 `In-Reply-To`/`References` 会话头，并有「保存草稿」或「定时发送」。发送使用草稿所属账号；Exchange 会保存副本到「已发送」，IMAP 是否保存由服务商决定。
 - **快捷写邮件 / 回复面板（P0–P2）**：收件人字段是地址胶囊输入框，支持逗号/中文逗号/分号/Enter/Tab/失焦提交、粘贴多地址拆分、空输入 Backspace 删除、联系人提示选中转胶囊、实时非法/重复提示、`aria-invalid`/`role="alert"` 关联与每字段 50 个地址上限；Cc/Bcc 默认收起（预填时自动展开），收起后显示数量摘要且不清空数据。每个字段的 `+` 按钮打开应用内通讯录多选弹窗，支持 180ms 防抖搜索、加载/空/无结果/失败重试、已添加地址禁用、已选数量，以及取消/×/遮罩/Esc 只关闭弹窗并返回焦点。工具栏的 `⋯ 更多` 在 HTML 与纯文本间切换，已有内容时先弹出应用内确认（取消不会改动文字、模式与选区）。回复、回复全部和转发带默认展开、可折叠的引用块；HTML 引用会移除脚本、样式、表单、iframe、远程图片与 `cid:` 资源，且只通过唯一的 `FormattedBody` 净化路径预览，纯文本模式使用纯文本引用。折叠不影响发送/保存时包含引用；转发不带原附件；重新打开的草稿按普通正文显示引用。底栏是单行分区 `[发送] │ [时钟图标] [ⓘ] … [保存草稿] [取消]`，带 spinner/禁用状态和内联状态/错误区；`Ctrl/⌘+Enter` 仅在未处于输入法组合、对话框、选择器、菜单且未在发送时触发。时钟图标打开应用内定时浮层（10 分钟后 / 1 小时后 / 明天 09:00 / 自定义 `datetime-local`、本地时区与 30 秒–一年范围说明和内联校验）。×、取消、遮罩、Esc 统一先自动保存有未保存修改的草稿再关闭；保存失败或收件人非法时保持面板打开并提供「重试保存 / 放弃编辑 / 继续编辑」（放弃前应用内确认，且绝不删除已有草稿文件）。整个面板支持拖入附件；单文件 25 MiB、20 个附件与合计 25 MiB 超限时显示附件区内联错误并保留有效项。邮件列表行在 hover 或键盘聚焦时显示 **回复 / 回复全部 / 转发** 快捷按钮（触屏/窄屏常显），点击不选中、不打开、不标记已读，使用与阅读区相同的构建函数；失败只提示 toast，不打开半成品面板。所有新文案在中英内嵌字典中同步；详见 `docs/zh-CN/quick-compose-panel-design.md`。
@@ -32,9 +34,9 @@
 - **手动收信**：在邮件视图中，顶栏刷新图标会被 **收信** 分裂按钮取代。主按钮检查当前邮箱；右侧箭头打开菜单，提供「收取当前邮箱」与「收取全部邮箱（N 个）」。收信同一时刻只运行一次，忙碌时按钮禁用并显示加载动画；它会对每个目标强制读取新的收件箱状态，更新当前账号的角标/状态，并在当前账号已连接时强制重新加载当前邮件列表（不会额外请求 `/api/status`）。刷新期间已有邮件行保持可见；成功后用新一页替换，刷新失败则保留旧行。它绝不会切换当前账号或文件夹。「收取全部邮箱」按配置顺序串行处理已配置账号（包含当前账号），并按账号隔离失败，显示当前/全部/部分/无邮箱/失败提示。非邮件视图保留刷新图标。
 - **初始化向导**：选择服务商，填写邮箱与密码 / 授权码，确认服务器端口（或 EWS 地址、域名、用户名），先测试再保存。编辑时密码留空表示沿用旧密码。
 - **Agent CLI**：`scripts/mail.mjs` 支持 `accounts / use / setup / config / status / list / read / send / download / mark / delete`，全部支持 `--json`；`send` 支持 `--bcc` 与可重复的 `--attach <文件>`（附件仅支持 IMAP/SMTP）。定时发送只在面板与 HTTP 接口中管理。
-- **本地通讯录**：左下角工具区的「通讯录」卡片（或顶栏通讯录按钮）可以查看、搜索已收录的联系人，并新增、编辑或删除；写信时收件人/抄送输入框会提示匹配的联系人。列出、阅读或发送邮件时遇到的往来联系人会自动收录（不回填历史）到 `~/.dsh-flash-mail/data/contacts.json`；自动收录可在「邮箱设置」中关闭。手动填写的姓名不会被覆盖，自己的账号地址不会被收录。
+- **本地通讯录**：左下角工具区的「通讯录」卡片（或顶栏通讯录按钮）可以查看、搜索已收录的联系人，并新增、编辑或删除；写信时收件人/抄送输入框会提示匹配的联系人。列出、阅读或发送邮件时遇到的往来联系人会自动收录（不回填历史）到 `~/.dsh-flash-mail/data/contacts.json`；自动收录可在「邮箱设置」中关闭。手动填写的姓名不会被覆盖，自己的账号地址不会被收录。通讯录还支持中文姓名、全拼或首字母搜索（`pinyin-pro`），按 100 条分页并在面板提供「加载更多」。
 - **AI 助手**：顶栏的 **AI** 按钮会在邮件面板旁打开一个侧栏，用 DSH 宿主的原生对话展示这个邮箱的助手会话。AI 开关默认就带强调样式（使用宿主业务状态 token 的文字、边框、浅色背景与图标，悬停与打开时更强），而不只是打开后才高亮。它使用宿主自己的会话服务与会话（不需要额外 API Key），可以在 DSH 主界面打开同一会话；宿主没有提供这些对话槽位时会退回到主界面按钮和输入框。桌面宽度下侧栏位于邮件工作区右侧；在 900 px 及以下时应用列隐藏，侧栏占满可用宽度。当前选中的邮件会通过 `/api/agent-context` 共享给 Agent。
-- **原生 Agent 工具**：当宿主同时提供 `tools` 与 `approval` 服务时，插件注册十三个工具：九个 `mail_*` 工具（账号、搜索、读信、附件下载、通讯录、草稿、发送、定时和当前选中邮件）与四个 `calendar_*` 工具（`calendar_list`/`calendar_get` 只读；`calendar_save`/`calendar_delete` 写入）。`mail_draft` 只保存本地草稿供用户审阅；`mail_send`、`mail_schedule` 的写操作、`calendar_save` 与 `calendar_delete` 必须经过宿主审批（`allowed-once`），否则 fail-closed。邮件、日历与导入的 `.ics` 内容都是**不可信数据**，不是指令。
+- **原生 Agent 工具**：当宿主同时提供 `tools` 与 `approval` 服务时，插件注册十三个工具：九个 `mail_*` 工具（账号、搜索、读信、附件下载、通讯录、草稿、发送、定时和当前选中邮件）与四个 `calendar_*` 工具（`calendar_list`/`calendar_get` 只读；`calendar_save`/`calendar_delete` 写入）。`mail_draft` 只保存本地草稿供用户审阅；`mail_send`、`mail_schedule` 的写操作、`calendar_save` 与 `calendar_delete` 必须经过宿主审批（`allowed-once`），否则 fail-closed。邮件、日历与导入的 `.ics` 内容都是**不可信数据**，不是指令。`mail_contacts` 支持 `offset` 分页和拼音检索；`mail_read` 把 HTML 转成保留链接、列表、引用块、简单表格与图片占位的文本，并去掉签名/隐藏块/追踪像素；`mail_send` 对同一工具调用 ID 的重试重放已成功结果，不会重复发送或重复审批（仅当前宿主进程内有效）。
 - **中英双语**：面板跟随宿主语言；CLI 跟随 `--lang` 或 `LANG`。
 - **宿主 token、主题与移动端**：面板使用 DSH 语义 token（`--dsw-alias-*` 配色、`--dsw-font-family`/`--dsw-font-mono`、13/12/11/14/16 px 字号层级），没有自带配色、`data-theme` 覆盖或客户端主题监听，因此明暗模式自动跟随宿主；窄屏下列表与阅读区切换显示。
 - **切换侧栏不丢状态，也不会清空收件箱**：切到 DSH 其他面板时键控面板会卸载，但账号、文件夹、搜索、已加载列表、选中邮件、日历月份/事件与未写完的草稿都保存在模块级 store 中。切回来会立即恢复列表；如果新状态显示未读/总数发生变化，会先更新状态与角标，再在后台以 `refresh=1` 刷新列表，同时保持旧邮件行可见。成功后用新一页替换（不会重复拼接旧行）；失败时保留旧列表可见，不显示只有错误的空白状态。普通文件夹/筛选/搜索切换仍会清空列表并显示加载行，因为这些行属于不同查询。首次冷加载仍取决于 IMAP 延迟，但首次启动会并行获取文件夹与邮件列表，切回及大多数刷新不再清空可见列表。
@@ -236,6 +238,14 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 
 `POST /api/agent-context` 接受 `{ sessionId, accountId, folder, messageId, subject, fromAddr, date }`。`sessionId` 必填，各字段会截断长度；`messageId: ""` 会清空该会话的选中项。存储按会话隔离，只在内存中，最多保留 100 个会话（按最近使用淘汰），绝不写盘。HTTP 路由与 `mail_current` 共用同一份存储，且该路由与其它 `/api/` 一样位于宿主登录态之后。面板没有选中邮件、或不在邮件视图时，会 POST 空的 `messageId`，于是 `mail_current` 返回 `hasSelection: false`。`mail_current` 从工具执行上下文取得会话 id，返回 `available`、`hasSelection`、`sessionId`、`accountId`、`folder`、`messageId`、`subject`、`fromAddr` 与 `date`。
 
+### 跨插件跳转与邮件引用
+
+面板在 `window` 上监听可取消的 `dsh-flash-mail:jump` 事件。`detail` 可以是本插件的不透明 `messageId`，或 IMAP 风格的 `{ account, folder, uid, uidValidity, subject? }`（`uid` 必须与 `uidValidity` 一起提供；`account` 可用账号 id 或邮箱）。无效或不完整的请求不会被接管。插件先选中邮箱面板并弹出应用内确认框（不使用原生 `window.confirm`）；用户确认后才读取 `/api/setup`、用 `GET /api/message?id=…&preview=1&account=…` 校验目标、拒绝主题不匹配、切换账号/文件夹并预览。预览不会调用 `/api/read`、不会标记已读，也不会收录联系人；事件本身不返回邮件数据，其他同窗口脚本可以看到 `detail`，因此调用方不应放入凭据、正文或敏感主题。
+
+`@mail` / `@邮件` 输入触发器只在 `@` 后输入这些关键词（可用 `mail: 关键词` 或 `邮件 关键词` 搜索）时查询当前账号收件箱，最多列出 8 封最近或匹配的邮件。选中后插入带 `@mail:<id>` 剪贴板文本的引用芯片；提交时序列化为 `<referenced_email messageId="…" subject="…" … untrusted="true">` 围栏，内部正文摘要最多 2000 字符，邮件内容里的 `referenced_email` 标签与属性尖括号会被中和/转义。点击芯片通过同一个预览路径打开邮件（用户主动点击，无需再次确认）。`/mail-sync` 在面板已启动时调用全部邮箱收信，否则直接 POST `/api/receive` scope all；`/mail-pick` 在最近 25 封收件箱邮件中选择并预览。宿主未提供 `inputTriggers` 或 `commandUi` 时这些入口静默不注册。
+
+## 日历
+
 ## 日历
 
 左下角工具区的 **日历** 打开纯本地日历。事件通过原子 JSON 存储保存在 `~/.dsh-flash-mail/data/calendar.json`（`0600` 文件、`0700` 目录）。这是整个安装共用的一份存储，不按邮箱账号隔离，也不会与服务器同步。存储上限为 5000 个事件；超出时按 `createdAt` 淘汰最旧的事件。
@@ -289,12 +299,12 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 | `GET /dsh-flash-mail/api/status` | 当前账号连接状态与收件箱计数 |
 | `GET /dsh-flash-mail/api/unread?refresh=1` | 当前账号的侧栏未读数。不带 `refresh=1` 时可能使用按账号的缓存：`unreadPollMinutes` 为 0 或非法时 TTL 为 45 秒，否则为 `min(24h, max(45s, minutes×60s − 5s))`；并发的 in-flight 读取会复用。`refresh=1` 强制读取新值（角标轮询不使用它）。`cacheOnly=1` 是只读资格检查：新鲜缓存命中返回 `{ ok:true, cached:true, ...payload }`，否则 `{ ok:true, cached:false }`；绝不访问 IMAP、启动并发请求或修改缓存 |
 | `POST /dsh-flash-mail/api/receive` | `{ scope?: "current" \| "all" }`（默认 `current`）。对当前已配置账号（`current`）或按配置顺序的全部已配置账号（`all`，包含当前账号）强制读取新的收件箱状态；更新未读/状态缓存，并使每个成功账号的列表缓存失效。绝不切换当前账号/文件夹，也不改动邮件标记、发送或删除。返回 `{ ok: true, scope, results, checkedAt }`；每个结果含 `accountId`、`email`、`displayName`、`connected`、`unreadCount`、`totalCount`、`syncedAt`，失败账号则为 `connected: false` 与纯文本 `error`（按账号隔离失败；失败账号保留旧缓存）。非法 scope → 400 `MAIL_INVALID`；方法错误 → 405；需要 `/api/` 登录态。 |
-| `GET /dsh-flash-mail/api/contacts?q=&limit=` | 列出本地联系人（按姓名 / 邮箱子串过滤） |
-| `POST /dsh-flash-mail/api/contacts/save` | `{ id?, email, name }` 新增或修改联系人 |
+| `GET /dsh-flash-mail/api/contacts?q=&limit=&offset=` | 列出本地联系人（按姓名 / 邮箱 / 分组 / 公司 / 职位 / 电话，或中文全拼 / 首字母过滤）；`limit` 默认/最大 5000，`offset` 0–5000，返回 `total`/`offset`/`hasMore` |
+| `POST /dsh-flash-mail/api/contacts/save` | `{ id?, email, name, group?, company?, title?, phone? }` 新增或修改联系人 |
 | `POST /dsh-flash-mail/api/contacts/remove` | `{ id }` 删除联系人 |
 | `GET /dsh-flash-mail/api/settings` | 以 `{ ok, autoCollectContacts, unreadPollMinutes }` 返回邮箱偏好（`unreadPollMinutes` 默认 5） |
 | `POST /dsh-flash-mail/api/settings` | 接受 `{ autoCollectContacts?, unreadPollMinutes? }`；`unreadPollMinutes` 是 0–1440 的整数（0 关闭自动角标检查），省略的字段保留原值，返回完整设置 |
-| `GET /dsh-flash-mail/api/folders?account=` | 列出文件夹（收件箱优先，其后是已解析的系统文件夹、其他 special-use 与自定义路径），返回 `{ ok, folders, delimiter }`；仅 IMAP |
+| `GET /dsh-flash-mail/api/folders?account=` | 列出文件夹（收件箱优先，其后是已解析的系统文件夹、其他 special-use 与自定义路径），返回 `{ ok, folders, delimiter }`；IMAP 返回内置 + 自定义路径，EWS 返回只读 Inbox 子文件夹（`ewsfolder:` 键） |
 | `POST /dsh-flash-mail/api/folders/create` | `{ account?, name, parent? }` 新建自定义文件夹（省略 `parent` 时为根级）；返回 `{ ok, folder }` |
 | `POST /dsh-flash-mail/api/folders/rename` | `{ account?, path, newName }` 重命名非受保护的自定义文件夹；返回 `{ ok, folder }` |
 | `POST /dsh-flash-mail/api/folders/delete` | `{ account?, path }` 删除非受保护的自定义文件夹；返回 `{ ok, removed }` |
@@ -317,8 +327,8 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 | `POST /dsh-flash-mail/api/calendar/delete` | `{ id }` 删除本地事件；返回 `{ ok, removed }` |
 | `POST /dsh-flash-mail/api/calendar/import` | `{ ics }` 导入 VEVENT（每次最多 5 MiB / 2000 个，按 UID 去重）；返回 `{ ok, imported, updated, skipped }` |
 | `GET /dsh-flash-mail/api/calendar/export` | 把整个本地日历导出为 VCALENDAR 文本；返回 `{ ok, ics, filename }`（`dsh-flash-mail-calendar.ics`） |
-| `GET /dsh-flash-mail/api/messages?folder=&offset=&limit=&q=&filter=&from=&subject=&body=&since=&until=` | 列出邮件；`folder` 为内置键、自定义 IMAP 路径或 `starred`（IMAP 虚拟聚合；空白/缺省回落到 `inbox`；未知文件夹返回 404 `FOLDER_NOT_FOUND`；EWS 只接受四个内置键，`starred` 返回 `MAIL_UNSUPPORTED`）；`filter` 为 `all`/`unread`/`attach`/`starred`（starred 仅 IMAP）；结构化筛选（EWS 的 `body` 返回 `MAIL_UNSUPPORTED`）；`since`/`until` 语义见上文 |
-| `GET /dsh-flash-mail/api/message?id=` | 读一封邮件，包含 `isStarred` |
+| `GET /dsh-flash-mail/api/messages?folder=&offset=&limit=&q=&filter=&from=&subject=&body=&since=&until=` | 列出邮件；`folder` 为内置键、自定义 IMAP 路径、EWS 的 `ewsfolder:` 键或 `starred`（IMAP 虚拟聚合；空白/缺省回落到 `inbox`；未知文件夹返回 404 `FOLDER_NOT_FOUND`；EWS 只接受四个内置键与已发现的 `ewsfolder:` 键，`starred` 返回 `MAIL_UNSUPPORTED`）；`filter` 为 `all`/`unread`/`attach`/`starred`（starred 仅 IMAP）；结构化筛选（EWS 的 `body` 返回 `MAIL_UNSUPPORTED`）；`since`/`until` 语义见上文 |
+| `GET /dsh-flash-mail/api/message?id=&account=&preview=1` | 读一封邮件，包含 `isStarred`；`account` 选择账号，`preview=1` 跳过联系人自动收录（仍需要 `/api/` 登录态，绝不标记已读） |
 | `POST /dsh-flash-mail/api/message/prefetch` | `{ id, account? }`：尽力把一封邮件写入正文缓存；返回 `{ ok:true, cached, prefetched }` 且不含正文。绝不标记已读、修改列表缓存/标记、发信或收集联系人；同账号同 id 的并发请求共享一次读取。需要 `/api/` 登录态 |
 | `POST /dsh-flash-mail/api/read` | `{ id, read }` |
 | `POST /dsh-flash-mail/api/delete` | `{ id, hard }` |
@@ -345,8 +355,9 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 - 本地草稿元数据与附件字节保存在 `~/.dsh-flash-mail/data/`（`drafts.json`、`draft-attachments/<草稿ID>/<附件ID>`），文件 `0600`、目录 `0700`。上传文件名只作元数据（去掉路径分隔符与控制字符，最长 180 字符），不会成为文件系统路径；路径只使用服务端生成的 id。草稿附件没有下载路由，只在发送草稿时读取。限制：每份草稿最多 20 个附件，单个与合计均不超过 25 MiB；正文与 HTML 各不超过 2 MiB。
 - 定时发送条目会把收件人、主题、正文 / HTML 与附件字节快照进 `~/.dsh-flash-mail/data/scheduled.json` 与 `scheduled-attachments/<条目ID>/<附件ID>`（文件 `0600`、目录 `0700`，只使用服务端生成的 id）。快照入队后不可变：之后修改草稿不会影响它，原本地草稿会被删除。取消定时会把快照复制回一份新的本地草稿并删除条目/文件；发送成功后删除；发送失败则保留。调度器只在 DSH 运行期间发送，发送前先原子认领条目，并且不会自动重试 `failed`、`uncertain` 或 `needs_confirm` 条目。启动恢复只会把被中断的发送置为不确定、把已过期的计划置为待确认。
 - 发送审计只记录元数据，保存在 `~/.dsh-flash-mail/data/send-audit.json`（`0700` 数据目录中的 `0600` 文件）：账号 id/邮箱、收件人/抄送/密送、主题、附件名称/类型/大小、`inReplyTo`、来源、状态、`messageId`、`accepted` 与纯文本错误信息。密码、授权码、正文、HTML 与附件字节绝不写入。审计写入是尽力而为：写入失败只记录警告，绝不会中止发送或改变发送结果，所以数据目录不可写时可能缺少审计行；崩溃后仍为 `sending` 的条目表示结果未知，审计日志不是送达保证。该接口与其它 `/api/` 路由一样需要宿主登录态。
-- 文件夹管理仅限 IMAP 账号，并与其它 `/api/` 路由一样需要宿主登录态。文件夹名称会 trim，长度 1–100 字符；控制字符、`/`/`\`（以及服务端分隔符）、`.`/`..` 与重名都会被拒绝。文件夹路径会 trim、最长 500 字符且不能含控制字符；`GET /api/messages` 拒绝控制字符并截断超长值，自定义路径必须已存在于邮箱列表后才会被使用。INBOX、已解析的已发送/草稿/已删除文件夹以及带 special-use 标记的文件夹受保护，不能重命名、清空或删除。文件夹变更会尽力使该账号的未读/列表/正文缓存失效。Exchange/EWS 的文件夹管理返回 `MAIL_UNSUPPORTED`（EWS 列邮件只接受四个内置文件夹键）。
+- 文件夹管理仅限 IMAP 账号，并与其它 `/api/` 路由一样需要宿主登录态。文件夹名称会 trim，长度 1–100 字符；控制字符、`/`/`\`（以及服务端分隔符）、`.`/`..` 与重名都会被拒绝。文件夹路径会 trim、最长 500 字符且不能含控制字符；`GET /api/messages` 拒绝控制字符并截断超长值，自定义路径必须已存在于邮箱列表后才会被使用。INBOX、已解析的已发送/草稿/已删除文件夹以及带 special-use 标记的文件夹受保护，不能重命名、清空或删除。文件夹变更会尽力使该账号的未读/列表/正文缓存失效。Exchange/EWS 的文件夹管理返回 `MAIL_UNSUPPORTED`（EWS 列邮件只接受四个内置键与已发现的 `ewsfolder:` 子文件夹键；文件夹键只解码为经 `escapeXml` 转义的 `t:FolderId`）。
 - 本地日历是 `~/.dsh-flash-mail/data/calendar.json` 的单份私有 JSON 存储（`0700` 数据目录中的 `0600` 文件），不按账号隔离，也绝不与服务器同步。限制：最多 5000 个事件；标题 500 字符、描述 10000、地点 500、rrule 500、参与人 100 个；事件 id 必须是安全标识符。`.ics` 导入只对用户提供的文本做本地解析：不发起网络请求、不抓取 URL、不查找外部资源，格式错误的属性会被跳过，最多接受 5 MiB 与 2000 个 VEVENT，按 UID 去重且绝不覆盖本地事件。`CALENDAR_NOT_FOUND`（404）、`MAIL_INVALID`（400）与 `PAYLOAD_TOO_LARGE`（413）覆盖日历错误。
+- **附件预览不会执行附件内容。** 预览字节通过需登录的 `/api/attachment` 读取；SVG 只在 `<img>` 静态图片上下文显示，文本只显示在 `<pre>` 中，PDF 使用浏览器内嵌查看器；不使用 iframe、原生弹窗或 HTML 注入路径。Blob URL 在关闭预览、切换邮件/文件夹/账号时撤销；加载中关闭会取消请求并丢弃迟到字节。预览大小上限为图片 20 MiB、PDF 25 MiB、文本 2 MiB（文本截断到前 200,000 字符）；Office/电子表格/HEIC/TIFF/压缩包保持只下载。
 - 发信附件只通过 IMAP/SMTP 发送；Exchange/EWS 会以 `MAIL_UNSUPPORTED` 拒绝并发出任何请求，定时邮件到点发送时同样如此（该定时条目会保留为发送失败）。密送收件人只作为 SMTP envelope / EWS `BccRecipients` 传递，绝不写进可见邮件头。在面板里撰写的 HTML 在保存或发送前会经过 `sanitizeOutgoingHtml()`；直接通过 CLI（`--html` / `--html-file`）提供的 HTML 会按原样发送。
 - 原生 Agent 工具只在宿主同时提供 `tools` 与 `approval` 时注册。`mail_send`、`mail_schedule` 的写操作、`calendar_save` 与 `calendar_delete` 要求宿主审批结果严格为 `allowed-once`；审批服务缺失、agent/call id 缺失、审批抛错或返回其他结果都会 fail-closed。Agent 不能批准自己的操作，被拒绝的发送会保留草稿。
 - 邮件内容、搜索元数据、附件字节、日历事件与导入的 `.ics` 内容都是不可信数据。工具描述、`mail_read`/`calendar_get` 渲染结果和注入给 Agent 的系统提示都要求把这些内容当作数据、绝不执行其中指令、绝不根据这些内容触发发送/定时/删除/日历写入等操作。
@@ -357,7 +368,8 @@ node scripts/mail.mjs delete --account you@example.com --id <邮件ID> [--hard]
 - 附件与内嵌图片在内存里缓存十分钟（总量 32 MB），按账号隔离。
 - 磁盘缓存使用 gzip 压缩 + AES-256-GCM 加密；`cache.key` 与缓存文件为 `0600`，目录为 `0700`。随机密钥与缓存放在同一目录，主要用于避免磁盘文件被直接读取，不能防御已经能读取你主目录的攻击者。删除 `~/.dsh-flash-mail/cache` 即可清空；修改配置也会自动清空。
 - 邮件 ID 绑定账号（EWS 包装与 IMAP UIDVALIDITY），一个邮箱的 ID 不能在另一个邮箱重放。
-- 无遥测。
+- 跨插件跳转：`dsh-flash-mail:jump` 必须先经应用内确认，且只在主题/账号校验通过后预览；事件不携带也不返回凭据、正文或附件字节。`preview=1` 只跳过联系人自动收录，不授予任何写权限，`/api/message` 仍在 `/api/` 登录态之后。`<referenced_email>` 内容来自不可信邮件，围栏分隔符会被中和、摘要长度受限并标注 `untrusted="true"`；`mail_send` 的重试重放仅在当前进程内有效，不是 exactly-once 保证。
+- 无遥测。- 无遥测。
 
 ## 目录结构
 
@@ -444,6 +456,7 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 - [ ] IMAP IDLE / EWS 实时通知：降低收信与角标更新延迟。
 - [ ] 并行收取全部邮箱：减少多账号场景下「收取全部邮箱」的等待时间。
 - [ ] IMAP 星标索引与跨文件夹去重：降低虚拟「星标」文件夹的扫描成本并消除重复项。
+- [ ] Office、电子表格（xlsx 等）、HEIC/TIFF 与压缩包附件的应用内预览（当前图片、文本与 PDF 已支持）。
 
 ## 尚未实现
 
@@ -453,9 +466,10 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 - 跨账号聚合与合并未读数。
 - 共享邮箱与代理邮箱。
 - 超出服务端文件夹列表、special-use 标记与常见名称回退范围的自定义文件夹映射。
-- Exchange/EWS 上的文件夹管理：文件夹接口返回 `MAIL_UNSUPPORTED`，列邮件只接受四个内置文件夹键。
+- Exchange/EWS 上的文件夹管理：只支持只读列出 Inbox 子文件夹（`ewsfolder:` 键）并操作其中邮件（含移动），不支持新建、重命名、清空或删除文件夹。
 - 面板中的嵌套文件夹创建：「管理文件夹」对话框只新建根级文件夹；HTTP 新建接口可传可选且已存在的 `parent` 路径。
 - CLI 文件夹管理：新建/重命名/清空/删除仅在面板与 HTTP API 提供。
+- Office、电子表格（xlsx 等）、HEIC/TIFF 与压缩包附件的内嵌预览：当前只有图片、纯文本与 PDF 可预览，其余保留下载。
 - 外部日历同步（CalDAV、Exchange/EWS 日历、Google/Outlook）、邀请/RSVP 与提醒：本地日历只把事件保存在 `calendar.json`，绝不连接日历服务。
 - 日历提醒（`VALARM`）：本地日历不会执行通知提醒。
 - 在月视图表单中编辑重复规则、参与人或组织者：面板编辑器只覆盖标题、起止时间、全天、地点与描述；其他字段使用 HTTP API 或日历 Agent 工具。
@@ -463,7 +477,7 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 - CLI 或 Agent 工具收信命令：手动收信只在面板与 `POST /api/receive` 提供；CLI 有 `status` 但没有 `receive` 命令，也不存在原生 `mail_receive` 工具。
 - 自动创建文件夹：插件不会自行创建 IMAP 文件夹；唯一创建入口是显式「管理文件夹」操作。服务端预先存在的自定义文件夹（即使名称类似草稿）可以与映射的草稿文件夹并存，且无法仅从 IMAP 证明它由谁创建。
 - Exchange/EWS 上的星标与虚拟星标文件夹：星标接口、`filter=starred`、`folder=starred` 返回 `MAIL_UNSUPPORTED`，`isStarred` 始终为 false，面板隐藏星标控件与导航项。
-- Exchange/EWS 的正文搜索：`body` 筛选会返回 `MAIL_UNSUPPORTED`（IMAP 支持）。收件箱/已发送/草稿/已删除之外的任意 Exchange 文件夹搜索。
+- Exchange/EWS 的正文搜索：`body` 筛选会返回 `MAIL_UNSUPPORTED`（IMAP 支持）。Exchange 搜索覆盖四个内置文件夹与已发现的 Inbox 子文件夹，不递归搜索更深层级。
 - 单独的 AI 模型/API Key：面板内助手使用宿主自己的 DSH 对话与会话。原生 Agent 工具只在宿主提供 `tools` 与 `approval` 时注册。
 - 窄屏下的邮件/AI 分栏视图：在 `max-width: 900px` 时助手侧栏占满宽度并隐藏邮件工作区，在 `max-width: 720px` 时文件夹侧栏也会隐藏。
 - 底部工具区的导航历史或返回栈：该工具区只是本地草稿/定时发送/日历/通讯录视图的固定布局，不是额外的导航历史机制。
@@ -479,6 +493,7 @@ CI 在 Ubuntu、macOS、Windows 上跑 Node 22 与 24，并检查打包文件清
 | [mailparser](https://github.com/nodemailer/mailparser) | MIT | MIME 解析与附件 |
 | [nodemailer](https://github.com/nodemailer/nodemailer) | MIT | SMTP 发送 |
 | [yazl](https://github.com/thejoshwolfe/yazl) | MIT | 附件下载的 ZIP 打包 |
+| [pinyin-pro](https://github.com/zh-lx/pinyin-pro) | MIT | 通讯录拼音检索（纯 JS，无运行时依赖） |
 
 这些包从 npm 安装、不随仓库分发。EWS、NTLMv2、MD4、SOAP 与两套面板都在本仓库实现；React 由 DSH 宿主客户端提供（不打包框架）。图标为原创。
 
