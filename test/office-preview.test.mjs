@@ -13,6 +13,7 @@ import { MailError } from '../lib/errors.js';
 import {
   OFFICE_PREVIEW_MAX_BYTES,
   convertOfficeAttachment,
+  sniffOfficeContent,
 } from '../lib/office-preview.js';
 import { createMailService } from '../lib/service.js';
 import { fakeRequest, fakeResponse, json } from './helpers.mjs';
@@ -93,6 +94,54 @@ test('convertOfficeAttachment detects Office extensions and MIME types, and reje
   const mimeOnly = await convertOfficeAttachment({ ...base, name: 'sheet', contentType: XLSX_MIME });
   assert.equal(officeKit.calls.at(-1).request.extension, 'xlsx');
   assert.equal(mimeOnly.contentType, 'application/pdf');
+});
+
+test('convertOfficeAttachment sniffs the real container and remaps misleading extensions', async () => {
+  const officeKit = fakeOfficeKit(async () => ({ pdf: new Uint8Array([1]) }));
+  const base = { officeKit, itemId: 'm1', attachmentId: 'a1' };
+  const zip = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]);
+  const ole = Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00]);
+  assert.equal(sniffOfficeContent(zip), 'zip');
+  assert.equal(sniffOfficeContent(ole), 'ole');
+  assert.equal(sniffOfficeContent(Buffer.from('<html><body>table</body></html>')), 'html');
+
+  // A legacy extension whose bytes are an OOXML ZIP package converts as OOXML.
+  await convertOfficeAttachment({ ...base, name: 'export.xls', contentType: 'application/vnd.ms-excel', content: zip });
+  assert.equal(officeKit.calls.at(-1).request.extension, 'xlsx');
+  // An OOXML extension whose bytes are a legacy OLE document converts as legacy Office.
+  await convertOfficeAttachment({ ...base, name: 'export.docx', contentType: DOCX_MIME, content: ole });
+  assert.equal(officeKit.calls.at(-1).request.extension, 'doc');
+  // Matching containers keep their declared extension.
+  await convertOfficeAttachment({ ...base, name: 'report.docx', contentType: DOCX_MIME, content: zip });
+  assert.equal(officeKit.calls.at(-1).request.extension, 'docx');
+  await convertOfficeAttachment({ ...base, name: 'legacy.xls', contentType: 'application/vnd.ms-excel', content: ole });
+  assert.equal(officeKit.calls.at(-1).request.extension, 'xls');
+});
+
+test('convertOfficeAttachment rejects HTML, XML and RTF text masquerading as Office', async () => {
+  const officeKit = fakeOfficeKit(async () => ({ pdf: new Uint8Array([1]) }));
+  const disguised = [
+    ['export.xls', 'application/vnd.ms-excel', '<html xmlns:v="urn:schemas-microsoft-com:vml"><body><table><tr><td>x</td></tr></table></body></html>'],
+    ['export.xls', 'application/vnd.ms-excel', '\uFEFF  <!DOCTYPE html><html><body>report</body></html>'],
+    ['export.xls', 'application/vnd.ms-excel', '<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"></Workbook>'],
+    ['export.doc', 'application/msword', '{\\rtf1\\ansi hello}'],
+  ];
+  for (const [name, contentType, content] of disguised) {
+    await assert.rejects(
+      () => convertOfficeAttachment({
+        officeKit,
+        itemId: 'm1',
+        attachmentId: 'a1',
+        name,
+        contentType,
+        content: Buffer.from(content),
+      }),
+      (error) => error.code === 'OFFICE_PREVIEW_NOT_OFFICE' && error.status === 422
+        && /不是真正的 Office/.test(error.message),
+      name,
+    );
+  }
+  assert.equal(officeKit.calls.length, 0);
 });
 
 test('convertOfficeAttachment maps officeKit failures and preserves cancellation', async () => {

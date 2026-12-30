@@ -372,6 +372,25 @@ test('Office preview explains a disabled Host feature and shows the enable-or-do
   T.closeAttachmentPreview();
 });
 
+test('Office conversion failures stop suggesting the Host switch and disguised formats get their own message', async () => {
+  for (const [code, status] of [['OFFICE_PREVIEW_FAILED', 422], ['OFFICE_PREVIEW_NOT_OFFICE', 422]]) {
+    const fetch = async () => new Response(JSON.stringify({ ok: false, error: { code, message: code } }), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+    const { T } = loadPlugin(fetch);
+    const file = { id: 'sheet1', name: 'sheet.xls', contentType: 'application/vnd.ms-excel', size: 20 };
+    assert.equal(await T.openAttachmentPreview(file, 'm1'), false);
+    const state = T.ui.getSnapshot();
+    assert.equal(state.attachmentPreview.error?.code, code);
+    const tree = T.AttachmentPreview({ state });
+    const text = JSON.stringify(tree);
+    assert.ok(text.includes(T.dictionaries.en[`error.${code}`]));
+    assert.ok(!text.includes(T.dictionaries.en['preview.officeHint']), `${code} must not show the enable-Host hint`);
+    T.closeAttachmentPreview();
+  }
+});
+
 test('preview rejects oversized files, surfaces fetch errors and retries successfully', async () => {
   let calls = 0;
   let fail = true;

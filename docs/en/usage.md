@@ -448,7 +448,7 @@ If you change the package name, update three places together: `name` in `package
 
 ## Planned work
 
-These are confirmed follow-ups and are not part of the 1.0.0 implementation:
+These are confirmed follow-ups and are not part of the 1.1.0 implementation:
 
 - [ ] Exchange/EWS outgoing attachments: regular attachments first; inline images assessed separately.
 - [ ] A separate IMAP/SMTP login username instead of always using the mailbox address.

@@ -6,6 +6,7 @@
 - 许可证：`AGPL-3.0-only`，与上游一致，`LICENSE` 未改动。
 - 原始版权：Martin（上游作者）；衍生修改部分版权归本仓库维护者。
 - Git remote：`upstream` = `https://github.com/onblog/dsh-exchange-mail.git`；`origin` = `https://github.com/hiwujie/dsh-flash-mail.git`。
+- v1.1.0 发布（2026-12-30）：本版本汇总 1.0.0 之后的改动——分类搜索（发件人/收件人/主题/全文/附件名 + 联系人建议）、`mail_send` 直接内联发信（保留审批与正文预览）、Office 附件应用内预览（经宿主 `officeKit` 转 PDF；按容器魔数识别真实格式，OLE/ZIP 自动映射，HTML/XML/RTF 伪装格式返回 `OFFICE_PREVIEW_NOT_OFFICE` 明确提示，且普通转换失败不再提示“启用宿主 Office 预览”）、EWS 发现型自定义文件夹、跨插件邮件引用与命令、面板内图片/文本/PDF 预览，以及已读状态、未读角标与列表缓存同步修复。测试 419 项通过，`verify ok`。
 - 附件预览（2026-12-27）：复用现有需登录的 `/api/attachment` 取字节，在客户端用 Blob URL / 纯文本实现图片、纯文本与 PDF 的面板内预览，未新增 HTTP 路由。`attachmentPreviewKind` 定义类型白名单与上限（图片 20 MiB / PDF 25 MiB / 文本 2 MiB，显示前 200,000 字符并提示截断）；图片与 PDF 走 `<img>` / `<embed>` Blob URL，SVG 只在 `<img>` 静态图片上下文显示，文本只进 `<pre>` 且不解释 HTML；Office、xlsx 等电子表格、HEIC/TIFF、压缩包保持下载。关闭预览、切换邮件/文件夹/账号会释放 Blob URL；加载中关闭用 `AbortController` 取消并丢弃迟到字节。PDF 若无法内嵌（宿主或浏览器限制）只提示下载后用本机阅读器打开，没有引入 PDF.js 或 iframe。新增 `test/client-attachment-preview.test.mjs`，测试 392 项通过；文档、SECURITY、AGENTS 与 `scripts/verify.mjs` 同步。
 - 2026-12-27 上游 0.2.9 移植与跨会话能力（开发中，未发布版本号）：
   - 对照了上游 `f97eab1`（0.2.9，未发 npm）与 `bd0e91b`（0.2.8，iframe 主题桥），**没有直接 merge**，而是按本 fork 的 service/API/React 结构手工移植 EWS 自定义文件夹与文件夹级列表缓存。上游 0.2.8 的主题桥只服务旧 iframe 静态页，本 fork 的 React 面板已经使用宿主 token，因此未引入 `host-theme.js`。
@@ -97,7 +98,7 @@ npm pack --dry-run  # 确认实际打包文件
 
 `dsh-flash-mail@0.3.0` 已于 2026-12-21 发布到 npm；Trusted Publishing 已配置（npm 包 → Trusted Publisher：GitHub Actions，仓库 `hiwujie/dsh-flash-mail`，workflow 文件 `publish.yml`，允许 publish）。以后发版走 GitHub Actions 的 OIDC 发布，不需要 `NPM_TOKEN`：
 
-1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `1.0.0`），`npm run check` 确认通过。
+1. 修改 `package.json` 的 `version` 与 `CHANGELOG.md`（当前 `1.1.0`），`npm run check` 确认通过。
 2. 提交并推送 `main`。
 3. 打 tag 并推送：`git tag vX.Y.Z && git push origin main --tags`。
 4. 在 GitHub 创建并发布对应的 Release（tag 选 `vX.Y.Z`）。`.github/workflows/publish.yml` 会校验 tag 与 `package.json` 版本一致，然后 `npm ci` + `npm publish`（OIDC 换取发布权限，自动生成 provenance）。
