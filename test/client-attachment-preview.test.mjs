@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 Martin
 // Modified 2026-12-27: in-panel attachment preview coverage (image, text, PDF, limits, cleanup).
+// Modified 2026-12-28: Office attachments are previewable through the Host officeKit PDF conversion.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -98,7 +99,7 @@ function findAll(tree, predicate) {
 
 const tick = (ms = 20) => new Promise((resolve) => setTimeout(resolve, ms));
 
-test('attachment preview eligibility covers images, text and PDF, but not Office or archives', () => {
+test('attachment preview eligibility covers images, text, PDF and Office, but not archives or HEIC/TIFF', () => {
   const { T } = loadPlugin(async () => new Response('x'));
   assert.equal(T.attachmentPreviewKind({ name: 'photo.PNG', contentType: 'image/png' }).kind, 'image');
   assert.equal(T.attachmentPreviewKind({ name: 'vector.svg', contentType: 'image/svg+xml' }).kind, 'image');
@@ -106,10 +107,14 @@ test('attachment preview eligibility covers images, text and PDF, but not Office
   assert.equal(T.attachmentPreviewKind({ name: 'notes.txt', contentType: 'text/plain' }).kind, 'text');
   assert.equal(T.attachmentPreviewKind({ name: 'rows.csv', contentType: 'text/csv' }).kind, 'text');
   assert.equal(T.attachmentPreviewKind({ name: 'data.json', contentType: 'application/json' }).kind, 'text');
-  assert.equal(T.attachmentPreviewKind({ name: 'report.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), null);
-  assert.equal(T.attachmentPreviewKind({ name: 'sheet.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), null);
+  assert.equal(T.attachmentPreviewKind({ name: 'report.docx', contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }).kind, 'office');
+  assert.equal(T.attachmentPreviewKind({ name: 'sheet.xlsx', contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }).kind, 'office');
+  assert.equal(T.attachmentPreviewKind({ name: 'slides.pptx', contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }).kind, 'office');
+  assert.equal(T.attachmentPreviewKind({ name: 'legacy.doc', contentType: 'application/msword' }).kind, 'office');
+  assert.equal(T.attachmentPreviewKind({ name: 'no-extension', contentType: 'application/vnd.ms-excel' }).kind, 'office');
   assert.equal(T.attachmentPreviewKind({ name: 'bundle.zip', contentType: 'application/zip' }), null);
   assert.equal(T.attachmentPreviewKind({ name: 'photo.heic', contentType: 'image/heic' }), null);
+  assert.equal(T.attachmentPreviewKind({ name: 'scan.tiff', contentType: 'image/tiff' }), null);
 
   const block = T.Attachments({
     message: {
@@ -124,7 +129,7 @@ test('attachment preview eligibility covers images, text and PDF, but not Office
     archive: null,
   });
   const previewButtons = findAll(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-preview'));
-  assert.equal(previewButtons.length, 2);
+  assert.equal(previewButtons.length, 3);
   const downloadItems = findAll(block, (node) => node.type === 'button' && String(node.props?.className || '').includes('attach-item'));
   assert.equal(downloadItems.length, 3, 'download buttons remain for every attachment');
   assert.match(previewButtons[0].props['aria-label'], /photo\.png/);
@@ -252,6 +257,119 @@ test('image, SVG and PDF previews use Blob URLs and release them on close', asyn
   T.closeAttachmentPreview();
   assert.ok(revoked.includes('blob:preview-3'));
   assert.equal(T.ui.getSnapshot().attachmentPreview.open, false);
+});
+
+test('Office preview requests PDF conversion, renders an embed and keeps the original download name', async () => {
+  const calls = [];
+  const fetch = async (url) => {
+    const parsed = new URL(String(url));
+    calls.push(parsed);
+    assert.equal(parsed.pathname, '/dsh-flash-mail/api/attachment/preview');
+    return new Response(new TextEncoder().encode('%PDF-1.7'), {
+      status: 200,
+      headers: { 'content-type': 'application/pdf', 'content-length': '8' },
+    });
+  };
+  const { T, objectUrls, revoked } = loadPlugin(fetch);
+  const file = {
+    id: 'doc1',
+    name: 'report.docx',
+    contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    size: 200,
+  };
+  assert.equal(await T.openAttachmentPreview(file, 'm1'), true);
+  const state = T.ui.getSnapshot();
+  assert.equal(state.attachmentPreview.kind, 'office');
+  assert.equal(state.attachmentPreview.mime, file.contentType);
+  assert.equal(state.attachmentPreview.name, 'report.docx');
+  assert.equal(objectUrls.at(-1).type, 'application/pdf');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].searchParams.get('item'), 'm1');
+  assert.equal(calls[0].searchParams.get('attachment'), 'doc1');
+
+  const tree = T.AttachmentPreview({ state });
+  const embed = find(tree, (node) => node.type === 'embed');
+  assert.ok(embed);
+  assert.equal(embed.props.type, 'application/pdf');
+  assert.equal(embed.props.src, state.attachmentPreview.url);
+  assert.ok(JSON.stringify(tree).includes(T.dictionaries.en['preview.pdfHint']));
+  assert.ok(JSON.stringify(tree).includes(T.dictionaries.en['reader.fileWord']));
+  T.closeAttachmentPreview();
+  assert.ok(revoked.includes(state.attachmentPreview.url));
+});
+
+test('Office preview surfaces conversion errors and retries through the converted endpoint', async () => {
+  let fail = true;
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(new URL(String(url)));
+    if (fail) {
+      return new Response(JSON.stringify({ ok: false, error: { code: 'OFFICE_PREVIEW_BUSY', message: 'busy' } }), {
+        status: 429,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    return new Response(new TextEncoder().encode('%PDF-1.7'), {
+      status: 200,
+      headers: { 'content-type': 'application/pdf' },
+    });
+  };
+  const { T, objectUrls } = loadPlugin(fetch);
+  const file = {
+    id: 'sheet1',
+    name: 'sheet.xlsx',
+    contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    size: 20,
+  };
+  assert.equal(await T.openAttachmentPreview(file, 'm1'), false);
+  let state = T.ui.getSnapshot();
+  assert.equal(state.attachmentPreview.error?.code, 'OFFICE_PREVIEW_BUSY');
+  let tree = T.AttachmentPreview({ state });
+  assert.ok(JSON.stringify(tree).includes(T.dictionaries.en['error.OFFICE_PREVIEW_BUSY']));
+  const retry = find(
+    tree,
+    (node) => node.type === 'button' && String(node.props?.className || '').includes('attachment-preview-retry'),
+  );
+  assert.ok(retry);
+  fail = false;
+  retry.props.onClick();
+  await tick(30);
+  state = T.ui.getSnapshot();
+  assert.equal(state.attachmentPreview.error, null);
+  assert.equal(state.attachmentPreview.kind, 'office');
+  assert.equal(state.attachmentPreview.mime, file.contentType);
+  assert.equal(objectUrls.at(-1).type, 'application/pdf');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].pathname, '/dsh-flash-mail/api/attachment/preview');
+  T.closeAttachmentPreview();
+});
+
+test('Office preview explains a disabled Host feature and shows the enable-or-download hint', async () => {
+  const fetch = async () => new Response(JSON.stringify({
+    ok: false,
+    error: { code: 'OFFICE_PREVIEW_DISABLED', message: 'disabled' },
+  }), {
+    status: 503,
+    headers: { 'content-type': 'application/json' },
+  });
+  const { T } = loadPlugin(fetch);
+  const file = {
+    id: 'slides1',
+    name: 'slides.pptx',
+    contentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    size: 20,
+  };
+  assert.equal(await T.openAttachmentPreview(file, 'm1'), false);
+  const state = T.ui.getSnapshot();
+  assert.equal(state.attachmentPreview.error?.code, 'OFFICE_PREVIEW_DISABLED');
+  const tree = T.AttachmentPreview({ state });
+  const text = JSON.stringify(tree);
+  assert.ok(text.includes(T.dictionaries.en['error.OFFICE_PREVIEW_DISABLED']));
+  assert.ok(text.includes(T.dictionaries.en['preview.officeHint']));
+  assert.ok(text.includes(T.dictionaries.en['reader.filePpt']));
+  assert.ok(find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('attachment-preview-retry')));
+  assert.ok(find(tree, (node) => node.type === 'button' && String(node.props?.className || '').includes('attachment-preview-download')));
+  T.closeAttachmentPreview();
 });
 
 test('preview rejects oversized files, surfaces fetch errors and retries successfully', async () => {

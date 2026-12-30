@@ -61,7 +61,8 @@ dsh plugin --profile web add "github:hiwujie/dsh-flash-mail#<commit>"
 - [ ] IMAP IDLE / EWS 实时通知
 - [ ] 并行收取全部邮箱
 - [ ] IMAP 星标索引与跨文件夹去重
-- [ ] Office/电子表格/HEIC/TIFF 附件的应用内预览（当前已支持图片、文本与 PDF）
+- [x] Office 附件（Word/Excel/PowerPoint）应用内预览（复用宿主 officeKit 转 PDF）
+- [ ] HEIC/TIFF 附件的应用内预览（当前已支持图片、文本、PDF 与 Office）
 
 ## 更多文档
 

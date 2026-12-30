@@ -653,6 +653,130 @@ test('mail_send deduplicates concurrent retries of the same call', async () => {
   assert.equal(mailCalls.sends.length, 1, 'the draft is delivered exactly once');
 });
 
+test('mail_send inline mode sends directly without creating a draft after one approval', async () => {
+  resetMailCalls();
+  const service = makeService();
+  const attachment = join(home, 'inline-report.txt');
+  await writeFile(attachment, 'attachment-bytes');
+  const approval = fakeApproval('allowed-once');
+  const tool = toolMap(buildMailTools({ service, approval, context: createAgentContext() })).get('mail_send');
+  const exec = makeExec({ callId: 'call-inline-1' });
+
+  const result = await tool.execute(
+    {
+      to: ['a@example.com'],
+      cc: ['b@example.com'],
+      subject: 'Inline send',
+      text: 'Hello inline body',
+      attachmentPaths: [attachment],
+    },
+    exec,
+  );
+  assert.equal(result.sent, true);
+  assert.equal('draftId' in result, false);
+  assert.equal(result.accepted, 2);
+  assert.equal(approval.requests.length, 1);
+  const request = approval.requests[0];
+  assert.match(request.reason, /a@example\.com/);
+  assert.match(request.reason, /Inline send/);
+  assert.match(request.reason, /Hello inline body/);
+  assert.match(request.reason, /inline-report\.txt/);
+  assert.match(request.displayReason.en, /Body preview: Hello inline body/);
+  assert.match(request.displayReason.zh, /正文预览：Hello inline body/);
+  assert.equal(mailCalls.sends.length, 1);
+  assert.equal(mailCalls.sends[0].payload.subject, 'Inline send');
+  assert.equal(mailCalls.sends[0].payload.text, 'Hello inline body');
+  assert.equal(mailCalls.sends[0].payload.attachments.length, 1);
+  assert.equal(mailCalls.sends[0].payload.attachments[0].name, 'inline-report.txt');
+  assert.equal((await service.listDrafts()).length, 0, 'inline send must not leave a local draft');
+  assert.match(tool.output.render({}, result)[0].text, /^sent email/);
+});
+
+test('mail_send inline mode fails closed on denial or unavailable approval', async () => {
+  resetMailCalls();
+  const service = makeService();
+  const deniedApproval = fakeApproval('denied');
+  const deniedTool = toolMap(buildMailTools({ service, approval: deniedApproval, context: createAgentContext() })).get('mail_send');
+  const denied = await deniedTool.execute(
+    { to: ['a@example.com'], subject: 'Denied inline', text: 'Body' },
+    makeExec({ callId: 'call-inline-denied' }),
+  );
+  assert.equal(denied.sent, false);
+  assert.match(denied.reason, /denied/);
+  assert.equal(mailCalls.sends.length, 0);
+  assert.equal((await service.listDrafts()).length, 0);
+
+  const noApprovalTool = toolMap(buildMailTools({ service, approval: null, context: createAgentContext() })).get('mail_send');
+  const unavailable = await noApprovalTool.execute(
+    { to: ['a@example.com'], subject: 'Unavailable', text: 'Body' },
+    makeExec({ callId: 'call-inline-unavailable' }),
+  );
+  assert.equal(unavailable.sent, false);
+  assert.equal(unavailable.reason, 'approval-unavailable');
+  assert.equal(mailCalls.sends.length, 0);
+  assert.equal((await service.listDrafts()).length, 0);
+
+  const htmlApproval = fakeApproval('denied');
+  const htmlTool = toolMap(buildMailTools({ service, approval: htmlApproval, context: createAgentContext() })).get('mail_send');
+  await htmlTool.execute(
+    { to: ['a@example.com'], subject: 'HTML preview', html: '<p>Hello <b>HTML</b></p>' },
+    makeExec({ callId: 'call-inline-html' }),
+  );
+  assert.match(htmlApproval.requests[0].reason, /Hello HTML/);
+  assert.equal(htmlApproval.requests[0].reason.includes('<p>'), false);
+});
+
+test('mail_send inline mode validates content and rejects mixing with a draft id', async () => {
+  const service = makeService();
+  const approval = fakeApproval('allowed-once');
+  const tool = toolMap(buildMailTools({ service, approval, context: createAgentContext() })).get('mail_send');
+  const missing = join(home, 'missing-inline-attachment.txt');
+
+  await assert.rejects(
+    () => tool.execute({ subject: 'No recipients', text: 'Body' }, makeExec({ callId: 'call-inline-bad-1' })),
+    (error) => error.code === 'MAIL_INVALID' && error.status === 400,
+  );
+  await assert.rejects(
+    () => tool.execute({ to: ['a@example.com'], subject: 'No body' }, makeExec({ callId: 'call-inline-bad-2' })),
+    (error) => error.code === 'MAIL_INVALID' && error.status === 400,
+  );
+  await assert.rejects(
+    () => tool.execute({ id: 'draft-id', to: ['a@example.com'], text: 'Body' }, makeExec({ callId: 'call-inline-bad-3' })),
+    (error) => error.code === 'MAIL_INVALID' && error.status === 400,
+  );
+  await assert.rejects(
+    () => tool.execute({ to: ['not-an-email'], text: 'Body' }, makeExec({ callId: 'call-inline-bad-address' })),
+    (error) => error.code === 'MAIL_INVALID' && error.status === 400,
+  );
+  await assert.rejects(
+    () =>
+      tool.execute(
+        { to: ['a@example.com'], text: 'Body', attachmentPaths: [missing] },
+        makeExec({ callId: 'call-inline-bad-4' }),
+      ),
+    (error) => error.code === 'MAIL_INVALID' && error.status === 400,
+  );
+  assert.equal(approval.requests.length, 0, 'invalid inline input never reaches approval');
+});
+
+test('mail_send inline mode replays a completed result for the same call id', async () => {
+  resetMailCalls();
+  const service = makeService();
+  const approval = fakeApproval('allowed-once');
+  const tool = toolMap(buildMailTools({ service, approval, context: createAgentContext() })).get('mail_send');
+  const exec = makeExec({ callId: 'call-inline-idempotent' });
+  const payload = { to: ['once@example.com'], subject: 'Once inline', text: 'Body' };
+
+  const first = await tool.execute(payload, exec);
+  assert.equal(first.sent, true);
+  assert.equal(mailCalls.sends.length, 1);
+  const second = await tool.execute(payload, exec);
+  assert.deepEqual(second, first);
+  assert.equal(mailCalls.sends.length, 1, 'a retry of the same inline call must not send again');
+  assert.equal(approval.requests.length, 1, 'a completed replay does not prompt again');
+  assert.equal((await service.listDrafts()).length, 0);
+});
+
 test('mail_schedule lists without approval and requires approval for schedule/cancel/reschedule', async () => {
   resetMailCalls();
   const service = makeService();
@@ -948,6 +1072,8 @@ test('apply() registers the mail_* tools when the Host exposes tools+approval an
     ]) {
       assert.equal(prompt.includes(needle), true, `prompt should mention ${needle}`);
     }
+    assert.equal(prompt.includes('直接拟稿'), true);
+    assert.equal(prompt.includes('不要先调用 mail_draft'), true);
   } finally {
     for (const cleanup of cleanups) {
       try {

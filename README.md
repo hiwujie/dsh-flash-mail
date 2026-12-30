@@ -61,7 +61,8 @@ See [SECURITY.md](SECURITY.md) for the full design.
 - [ ] IMAP IDLE / EWS real-time notifications
 - [ ] Parallel receive-all-mailboxes
 - [ ] IMAP starred index and cross-folder deduplication
-- [ ] In-panel preview for Office/Excel/HEIC/TIFF attachments (images, text and PDF are supported)
+- [x] In-panel preview for Office attachments (Word/Excel/PowerPoint; converted to PDF through the Host officeKit service)
+- [ ] In-panel preview for HEIC/TIFF attachments (images, text, PDF and Office are supported)
 
 ## More docs
 

@@ -37,13 +37,16 @@ const fakeMail = {
   async closeConnections() {},
 };
 
-test('listMessages normalizes and forwards from/subject/body/since/until', async () => {
+test('listMessages normalizes and forwards from/to/subject/body/text/attachmentName/since/until', async () => {
   listCalls.length = 0;
   const service = createMailService({ mail: fakeMail, cache: false });
   const result = await service.listMessages({
     from: ' alice@example.com ',
+    to: ' bob@example.com ',
     subject: 'Report',
     body: 'total',
+    text: 'quarterly',
+    attachmentName: ' report.pdf ',
     since: '2026-12-01',
     until: '2026-12-22',
     filter: 'unread',
@@ -52,8 +55,11 @@ test('listMessages normalizes and forwards from/subject/body/since/until', async
   assert.equal(result.items[0].id, 'msg-1');
   const options = listCalls[0].options;
   assert.equal(options.from, 'alice@example.com');
+  assert.equal(options.to, 'bob@example.com');
   assert.equal(options.subject, 'Report');
   assert.equal(options.body, 'total');
+  assert.equal(options.text, 'quarterly');
+  assert.equal(options.attachmentName, 'report.pdf');
   assert.equal(options.since, '2026-12-01T00:00:00.000Z');
   assert.equal(options.until, '2026-12-23T00:00:00.000Z', 'date-only until includes the whole day');
   assert.equal(options.filter, 'unread');
@@ -68,8 +74,11 @@ test('listMessages normalizes and forwards from/subject/body/since/until', async
   assert.equal(iso.since, '2026-12-01T00:30:00.000Z');
   assert.equal(iso.until, '2026-12-22T10:00:00.000Z');
   assert.equal(iso.from, '');
+  assert.equal(iso.to, '');
   assert.equal(iso.subject, '');
   assert.equal(iso.body, '');
+  assert.equal(iso.text, '');
+  assert.equal(iso.attachmentName, '');
 });
 
 test('invalid search filters fail with MAIL_INVALID before reaching the transport', async () => {
@@ -81,8 +90,11 @@ test('invalid search filters fail with MAIL_INVALID before reaching the transpor
     { until: '2026-02-30' },
     { since: '2026-12-01T25:00:00Z' },
     { from: 'x'.repeat(201) },
+    { to: 'x'.repeat(201) },
     { subject: 'y'.repeat(201) },
     { body: 'z'.repeat(201) },
+    { text: 't'.repeat(201) },
+    { attachmentName: 'a'.repeat(201) },
     { since: '2026-12-01'.padEnd(201, '0') },
   ];
   for (const filters of invalid) {
@@ -104,6 +116,9 @@ test('the list cache key includes every structured filter', async () => {
     { from: 'bob@example.com' },
     { subject: 'Invoice' },
     { body: 'total' },
+    { to: 'bob@example.com' },
+    { text: 'quarterly' },
+    { attachmentName: 'report.pdf' },
     { since: '2026-12-01' },
     { until: '2026-12-22' },
     { from: 'alice@example.com', since: '2026-12-01' },
@@ -111,7 +126,7 @@ test('the list cache key includes every structured filter', async () => {
     { from: 'alice@example.com' },
   ];
   for (const item of filters) await service.listMessages(item);
-  assert.equal(listCalls.length, 8, 'distinct filter sets must not share a cache entry');
+  assert.equal(listCalls.length, 11, 'distinct filter sets must not share a cache entry');
   const fromFilters = listCalls.filter((entry) => entry.options.from === 'alice@example.com');
   assert.equal(fromFilters.length, 2, 'the plain alice filter and the alice+since filter differ');
   assert.equal(fromFilters[0].options.since, '');
@@ -128,7 +143,7 @@ test('GET /api/messages parses search params, rejects invalid dates and caches p
   }
   const response = await call(
     'GET',
-    '/dsh-flash-mail/api/messages?folder=sentitems&filter=unread&q=hello&from=alice%40example.com&subject=Report&body=total&since=2026-12-01&until=2026-12-22',
+    '/dsh-flash-mail/api/messages?folder=sentitems&filter=unread&q=hello&from=alice%40example.com&to=bob%40example.com&subject=Report&body=total&text=quarterly&attachmentName=report.pdf&since=2026-12-01&until=2026-12-22',
   );
   assert.equal(response.statusCode, 200);
   const options = listCalls[0].options;
@@ -136,8 +151,11 @@ test('GET /api/messages parses search params, rejects invalid dates and caches p
   assert.equal(options.filter, 'unread');
   assert.equal(options.query, 'hello');
   assert.equal(options.from, 'alice@example.com');
+  assert.equal(options.to, 'bob@example.com');
   assert.equal(options.subject, 'Report');
   assert.equal(options.body, 'total');
+  assert.equal(options.text, 'quarterly');
+  assert.equal(options.attachmentName, 'report.pdf');
   assert.equal(options.since, '2026-12-01T00:00:00.000Z');
   assert.equal(options.until, '2026-12-23T00:00:00.000Z');
 

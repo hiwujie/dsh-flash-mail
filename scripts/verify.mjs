@@ -1618,6 +1618,7 @@ if (/<select[\s>]/i.test(read('public/index.html'))) fail('public/index.html mus
 }
 
 // 2026-12-27: in-panel attachment preview (image/text/PDF) with bounded bytes and cleanup.
+// 2026-12-28: Office preview converts through the optional Host officeKit service.
 {
   const previewSource = read('lib/client.js');
   for (const needle of [
@@ -1628,10 +1629,26 @@ if (/<select[\s>]/i.test(read('public/index.html'))) fail('public/index.html mus
     'AttachmentPreview',
     'attach-preview',
     "h('embed'",
+    'attachment/preview',
+    'OFFICE_PREVIEW_BUSY',
+    'OFFICE_PREVIEW_DISABLED',
+    'preview.officeHint',
   ]) {
     if (!previewSource.includes(needle)) fail(`lib/client.js is missing attachment preview support: ${needle}`);
   }
   if (/\bh\(\s*['"]iframe['"]/.test(previewSource)) fail('lib/client.js must not use an iframe for attachment preview');
+  const officePreviewSource = read('lib/office-preview.js');
+  for (const needle of ['OFFICE_PREVIEW_MAX_BYTES', 'officeKit.convert', 'convertOfficeAttachment']) {
+    if (!officePreviewSource.includes(needle)) fail(`lib/office-preview.js is missing Office preview support: ${needle}`);
+  }
+  const apiSource = read('lib/api.js');
+  for (const needle of ["'/api/attachment/preview'", 'previewOfficeAttachment']) {
+    if (!apiSource.includes(needle)) fail(`lib/api.js is missing Office preview routing: ${needle}`);
+  }
+  const indexSource = read('lib/index.js');
+  for (const needle of ['officeKitRef', "ctx.inject(['officeKit']"]) {
+    if (!indexSource.includes(needle)) fail(`lib/index.js is missing optional officeKit wiring: ${needle}`);
+  }
   const previewCss = read('public/mail-react.css');
   for (const needle of ['.attach-preview', '.attachment-preview-dialog', '.attachment-preview-text', '.attachment-preview-pdf']) {
     if (!previewCss.includes(needle)) fail(`public/mail-react.css is missing attachment preview styling: ${needle}`);

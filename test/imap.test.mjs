@@ -23,6 +23,7 @@ import {
   resolveFolderPath,
   resolveFolders,
   searchQuery,
+  searchUidsWithClient,
   setStarredWithClient,
   summaryOf,
   validateFolderName,
@@ -173,21 +174,24 @@ test('SMTP envelopes carry Bcc separately from visible recipients and map attach
 
 test('searchQuery maps structured filters to IMAP criteria and treats until as an exclusive next-day bound', () => {
   const criteria = searchQuery({
-    query: 'hello',
     filter: 'unread',
     from: 'alice@example.com',
+    to: 'bob@example.com',
     subject: 'Invoice',
     body: 'total',
+    text: 'quarterly',
     since: '2026-12-01',
     until: '2026-12-22',
   });
   assert.equal(criteria.seen, false);
   assert.equal(criteria.from, 'alice@example.com');
+  assert.equal(criteria.to, 'bob@example.com');
   assert.equal(criteria.subject, 'Invoice');
   assert.equal(criteria.body, 'total');
+  assert.equal(criteria.text, 'quarterly');
   assert.equal(criteria.since.toISOString(), '2026-12-01T00:00:00.000Z');
   assert.equal(criteria.before.toISOString(), '2026-12-23T00:00:00.000Z');
-  assert.deepEqual(criteria.or, [{ subject: 'hello' }, { from: 'hello' }]);
+  assert.equal('or' in criteria, false, 'free-text queries are split instead of using IMAP OR');
 
   const iso = searchQuery({ since: '2026-12-01T08:30:00+08:00', until: '2026-12-22T10:00:00Z' });
   assert.equal(iso.since.toISOString(), '2026-12-01T00:30:00.000Z');
@@ -202,10 +206,72 @@ test('searchQuery maps structured filters to IMAP criteria and treats until as a
     from: 'bob@example.com',
     subject: 'Star',
   });
-  assert.deepEqual(searchQuery({ filter: 'starred', query: 'star' }), {
+  assert.deepEqual(searchQuery({ query: 'star', queryField: 'subject', filter: 'starred' }), {
     flagged: true,
-    or: [{ subject: 'star' }, { from: 'star' }],
+    subject: 'star',
   });
+  assert.deepEqual(searchQuery({ query: 'star', queryField: 'from' }), { from: 'star' });
+});
+
+function queryTestClient(messages) {
+  const calls = [];
+  return {
+    calls,
+    async search(criteria) {
+      calls.push(criteria);
+      if (criteria.or) return [];
+      return messages
+        .filter((message) => {
+          if (criteria.seen === false && message.seen) return false;
+          if (criteria.flagged === true && !message.flagged) return false;
+          if (criteria.subject && !message.subject.toLowerCase().includes(criteria.subject.toLowerCase())) return false;
+          if (criteria.from && !message.from.toLowerCase().includes(criteria.from.toLowerCase())) return false;
+          if (criteria.to && !message.to.toLowerCase().includes(criteria.to.toLowerCase())) return false;
+          if (criteria.text && !`${message.subject} ${message.from} ${message.to} ${message.text || ''}`.toLowerCase().includes(criteria.text.toLowerCase())) return false;
+          return true;
+        })
+        .map((message) => message.uid);
+    },
+  };
+}
+
+test('searchUidsWithClient splits free-text queries into independent subject/from searches', async () => {
+  const client = queryTestClient([
+    { uid: 1, subject: 'Invoice', from: 'alice@example.com', to: 'bob@example.com', seen: false },
+    { uid: 2, subject: 'Hello', from: 'bob@example.com', to: 'alice@example.com', seen: true },
+    { uid: 3, subject: 'Hello', from: 'alice@example.com', to: 'carol@example.com', seen: false },
+  ]);
+  const merged = await searchUidsWithClient(client, { query: 'alice' });
+  assert.deepEqual(merged, [3, 1]);
+  assert.equal(client.calls.some((criteria) => 'or' in criteria), false);
+  assert.deepEqual(
+    client.calls.map((criteria) => criteria.subject ?? criteria.from),
+    ['alice', 'alice'],
+  );
+
+  const narrowed = await searchUidsWithClient(client, { query: 'hello', subject: 'hello', filter: 'unread' });
+  assert.deepEqual(narrowed, [3]);
+  const fromCollision = await searchUidsWithClient(client, { query: 'alice', from: 'alice', subject: 'hello' });
+  assert.deepEqual(fromCollision, [3], 'a structured from filter and the from branch are intersected');
+  const flagged = await searchUidsWithClient(client, { query: 'hello' }, { flagged: true });
+  assert.deepEqual(flagged, []);
+  assert.equal(client.calls.every((criteria) => criteria.or === undefined), true);
+
+  await searchUidsWithClient(client, { body: 'ignored-by-server', text: 'ignored-by-server' });
+  assert.equal(client.calls.at(-1).body, undefined);
+  assert.equal(client.calls.at(-1).text, undefined);
+});
+
+test('searchUidsWithClient rejects a refused branch instead of returning partial results', async () => {
+  const client = {
+    async search(criteria) {
+      return criteria.from ? false : [1];
+    },
+  };
+  await assert.rejects(
+    () => searchUidsWithClient(client, { query: 'alice' }),
+    (error) => error.code === 'IMAP_ERROR' && error.status === 502,
+  );
 });
 
 function fakeImapClient(initial = [], { delimiter = '/' } = {}) {
@@ -670,8 +736,12 @@ function starredVirtualClient(mailboxes, folderMessages, { failPaths = [] } = {}
         if (criteria.seen === true && !message.flags.has('\\Seen')) return false;
         const subject = String(message.envelope.subject || '').toLowerCase();
         const from = (message.envelope.from || []).map((item) => String(item.address || '')).join(' ').toLowerCase();
+        const to = (message.envelope.to || []).map((item) => String(item.address || '')).join(' ').toLowerCase();
+        const text = `${subject} ${from} ${to} ${String(message.text || '')}`.toLowerCase();
         if (criteria.subject && !subject.includes(String(criteria.subject).toLowerCase())) return false;
         if (criteria.from && !from.includes(String(criteria.from).toLowerCase())) return false;
+        if (criteria.to && !to.includes(String(criteria.to).toLowerCase())) return false;
+        if (criteria.text && !text.includes(String(criteria.text).toLowerCase())) return false;
         if (criteria.or) {
           const needles = criteria.or.map((item) => String(item.subject ?? item.from ?? '').toLowerCase()).filter(Boolean);
           if (!needles.some((needle) => subject.includes(needle) || from.includes(needle))) return false;
@@ -837,4 +907,88 @@ test('listStarredWithClient aggregates flagged mail across selectable folders, s
     {},
   );
   assert.deepEqual(empty, { items: [], total: 0, offset: 0, limit: 30, folder: 'starred' });
+});
+
+test('listStarredWithClient filters attachment names locally and keeps paging totals', async () => {
+  const account = { id: 'acc-attach-name' };
+  const message = (uid, subject, filename, disposition = 'attachment') => ({
+    uid,
+    flags: new Set(['\\Flagged']),
+    envelope: {
+      subject,
+      from: [{ name: 'Alice', address: 'alice@example.com' }],
+      to: [{ name: 'Bob', address: 'bob@example.com' }],
+      date: new Date(`2026-12-${20 + uid}T08:00:00Z`),
+    },
+    internalDate: new Date(`2026-12-${20 + uid}T08:00:00Z`),
+    bodyStructure: filename
+      ? { disposition, dispositionParameters: { filename }, childNodes: [] }
+      : { childNodes: [] },
+  });
+  const mailboxes = [{ path: 'INBOX', name: 'INBOX' }];
+  const folderMessages = {
+    INBOX: {
+      uidValidity: '1',
+      messages: [
+        message(1, 'Invoice', 'Report.PDF'),
+        message(2, 'Photos', 'photo.png', 'inline'),
+        message(3, 'No attachment'),
+        message(4, 'Second', 'report-final.pdf'),
+      ],
+    },
+  };
+  const client = starredVirtualClient(mailboxes, folderMessages);
+  const byName = await listStarredWithClient(client, account, { attachmentName: 'report' });
+  assert.equal(byName.total, 2);
+  assert.deepEqual(byName.items.map((item) => item.subject), ['Second', 'Invoice']);
+  const combined = await listStarredWithClient(client, account, { filter: 'attach', attachmentName: 'pdf' });
+  assert.equal(combined.total, 2);
+  const inlineOnly = await listStarredWithClient(client, account, { attachmentName: 'png' });
+  assert.equal(inlineOnly.total, 0, 'inline body images are not attachment-name matches');
+  const paged = await listStarredWithClient(client, account, { attachmentName: 'report', offset: 1, limit: 1 });
+  assert.equal(paged.total, 2);
+  assert.deepEqual(paged.items.map((item) => item.subject), ['Invoice']);
+});
+
+test('listStarredWithClient applies body and full-text filters locally', async () => {
+  const account = { id: 'acc-local-text' };
+  const message = (uid, subject, body) => ({
+    uid,
+    flags: new Set(['\\Flagged']),
+    envelope: {
+      subject,
+      from: [{ name: 'Alice', address: 'alice@example.com' }],
+      to: [{ name: 'Bob', address: 'bob@example.com' }],
+      date: new Date('2026-12-22T08:00:00Z'),
+    },
+    internalDate: new Date('2026-12-22T08:00:00Z'),
+    bodyStructure: { childNodes: [] },
+    source: [
+      'From: Alice <alice@example.com>',
+      'To: Bob <bob@example.com>',
+      `Subject: ${subject}`,
+      'Date: Mon, 22 Dec 2025 08:00:00 +0000',
+      'Content-Type: text/plain; charset=utf-8',
+      '',
+      body,
+      '',
+    ].join('\r\n'),
+  });
+  const client = starredVirtualClient([{ path: 'INBOX', name: 'INBOX' }], {
+    INBOX: {
+      uidValidity: '1',
+      messages: [
+        message(1, 'Invoice', 'The quarterly budget is attached.'),
+        message(2, 'Hello', 'No matching words here.'),
+      ],
+    },
+  });
+  const byBody = await listStarredWithClient(client, account, { body: 'QUARTERLY' });
+  assert.equal(byBody.total, 1);
+  assert.deepEqual(byBody.items.map((item) => item.subject), ['Invoice']);
+  const byHeader = await listStarredWithClient(client, account, { text: 'alice@example.com' });
+  assert.equal(byHeader.total, 2);
+  const byText = await listStarredWithClient(client, account, { text: 'budget' });
+  assert.equal(byText.total, 1);
+  assert.deepEqual(byText.items.map((item) => item.subject), ['Invoice']);
 });
