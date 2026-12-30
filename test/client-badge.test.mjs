@@ -655,3 +655,34 @@ test('unread polling helpers and source keep the quiet behavior and security inv
   assert.doesNotMatch(source, /postMessage/);
   assert.doesNotMatch(source, /shell\.bottom/);
 });
+
+test('a badge poll that was in flight when mail was read does not restore the old count', async () => {
+  const clock = createClock();
+  const state = { settings: { autoCollectContacts: true, unreadPollMinutes: 5 }, unread: { connected: true, unreadCount: 1 } };
+  const base = createFetchMock(state);
+  let releaseUnread;
+  const gate = new Promise((resolve) => { releaseUnread = resolve; });
+  let gated = false;
+  const fetch = async (url, options = {}) => {
+    if (String(url).includes('/api/unread') && !gated) {
+      gated = true;
+      await gate;
+    }
+    return base.fetch(url, options);
+  };
+  const harness = loadPlugin('en', { clock, fetch, runEffects: true });
+  const { plugin } = harness;
+  const T = plugin.__test;
+  plugin.MailIcon({ size: 16 });
+  await harness.flush();
+  // The badge poll is still waiting for its response when the user reads the
+  // last unread message in the panel (markOneRead decrements the count).
+  T.ui.set((prev) => ({ ...prev, unread: 1 }));
+  T.actions.markOneRead();
+  assert.equal(T.badgeStore.getSnapshot(), 0);
+  releaseUnread();
+  await harness.flush();
+  await harness.flush();
+  assert.equal(T.badgeStore.getSnapshot(), 0, 'the stale poll result must not bring the badge back');
+  harness.unmount();
+});

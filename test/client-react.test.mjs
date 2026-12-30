@@ -748,6 +748,8 @@ test('embedded dictionaries match public/i18n.js and have identical en/zh keys',
     'toast.undoFailed',
     'topbar.backToMail',
     'topbar.contacts',
+    'topbar.searchHintAfter',
+    'topbar.searchHintBefore',
     'trigger.mailGroup',
     'trigger.noSubject',
   ]);

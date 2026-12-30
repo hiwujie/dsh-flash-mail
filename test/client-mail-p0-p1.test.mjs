@@ -372,6 +372,59 @@ test('manual read/unread and mark-all update items, unread counts and badge', as
   assert.equal(partial.toast.error, true);
 });
 
+test('reading a message clears the inbox badge and survives a stale list response', async () => {
+  const calls = [];
+  let staleList = true;
+  const folders = [
+    { path: 'INBOX', name: 'INBOX', key: 'inbox', protected: true, unreadCount: 1 },
+    { path: 'Sent', name: 'Sent', key: 'sentitems', protected: true, unreadCount: 0 },
+  ];
+  const fetch = async (url, options = {}) => {
+    const href = String(url);
+    const body = typeof options.body === 'string' ? JSON.parse(options.body) : null;
+    calls.push({ href, method: options.method || 'GET', body });
+    if (href.includes('/api/message?id=')) return json({ id: 'm1', subject: 'Subject m1', bodyType: 'TEXT', body: 'Body', isRead: false, attachments: [] });
+    if (href.endsWith('/api/read')) return json({ ok: true });
+    if (href.includes('/api/status')) return json({ account: { id: 'a1', configured: true, email: 'me@example.com' }, connected: true, unreadCount: T.getState().unread, totalCount: 1, folderName: 'INBOX' });
+    if (href.includes('/api/messages')) return json({ items: [item('m1', { isRead: !staleList })], total: 1, offset: 0, limit: 30, folder: 'inbox' });
+    if (href.includes('/api/message/prefetch')) return json({ ok: true, cached: true, prefetched: false });
+    throw new Error(`unexpected request ${href}`);
+  };
+  const { plugin } = loadPlugin('en', { fetch });
+  const T = plugin.__test;
+  T.ui.set(() => baseState(T, {
+    items: [item('m1')],
+    total: 1,
+    unread: 1,
+    folders: { ...T.getState().folders, loaded: true, supported: true, items: folders, delimiter: '/' },
+  }));
+  const inboxButton = (state) => findTreeNode(T.Folders({ state }), (node) => node.type === 'button' && hasClass(node, 'navitem') && JSON.stringify(node.children).includes('Inbox'));
+  assert.ok(findTreeNode(inboxButton(T.getState()), (node) => hasClass(node, 'unreadbar')), 'inbox shows the unread badge before reading');
+
+  await T.actions.selectMessage('m1');
+  await tick(20);
+  let state = T.getState();
+  assert.equal(state.items[0].isRead, true);
+  assert.equal(state.message.isRead, true, 'the reader also reflects the read flag');
+  assert.equal(state.unread, 0);
+  assert.equal(state.folders.items[0].unreadCount, 0, 'the inbox folder count follows the read');
+  assert.equal(calls.filter((call) => call.href.endsWith('/api/read')).length, 1);
+  assert.equal(findTreeNode(inboxButton(state), (node) => hasClass(node, 'unreadbar')), null, 'inbox badge disappears after reading');
+
+  // A slower cached list response that still says unread must not revert the row.
+  T.actions.backToList();
+  await T.actions.loadList({ reset: true });
+  state = T.getState();
+  assert.equal(state.items[0].isRead, true, 'stale cached list keeps the locally confirmed read flag');
+
+  // A forced refresh trusts the server; once it agrees the override is dropped.
+  staleList = false;
+  await T.actions.loadList({ reset: true, force: true });
+  state = T.getState();
+  assert.equal(state.items[0].isRead, true);
+  assert.equal(state.unread, 0);
+  T.actions.clearPrefetchSchedule();
+});
 test('move dialog lists real folders, excludes the current one and moves selected messages', async () => {
   const calls = [];
   const fetch = async (url, options = {}) => {

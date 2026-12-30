@@ -78,6 +78,29 @@ test('the message list is cached and read updates the cached summary', async () 
   assert.equal(listCalls, 2, 'refresh=1 must bypass the cache');
 });
 
+test('an inbox unread decrease from another client bypasses the cached list', async () => {
+  listCalls = 0;
+  readState = false;
+  statusState = { unreadCount: 1, totalCount: 1 };
+  const fresh = createApiHandler({ prefix: '/dsh-flash-mail', mail: fakeMail });
+  const fetch = async (url) => {
+    const response = fakeResponse();
+    await fresh(fakeRequest('GET', url), response);
+    return response;
+  };
+  await fetch('/dsh-flash-mail/api/status');
+  const cached = json((await fetch('/dsh-flash-mail/api/messages?limit=9')).body);
+  assert.equal(cached.items[0].isRead, false);
+  assert.equal(listCalls, 1);
+
+  // Read elsewhere: the server flag flips and the inbox count drops without /api/read.
+  readState = true;
+  statusState = { unreadCount: 0, totalCount: 1 };
+  await fetch('/dsh-flash-mail/api/status');
+  const refreshed = json((await fetch('/dsh-flash-mail/api/messages?limit=9')).body);
+  assert.equal(refreshed.items[0].isRead, true);
+  assert.equal(listCalls, 2, 'a decreased unread count must not reuse a list cached before the read');
+});
 test('send and delete clear cached lists for the account', async () => {
   listCalls = 0;
   await call('GET', '/dsh-flash-mail/api/messages?folder=sentitems');

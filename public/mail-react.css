@@ -55,6 +55,12 @@
 .dsh-flash-mail-root .search svg{width:15px;height:15px}
 .dsh-flash-mail-root .search input{border:0;background:none;color:var(--dsw-alias-label-primary);outline:0;width:100%;min-width:0;font-size:13px}
 .dsh-flash-mail-root .search kbd{flex-shrink:0;font-family:var(--dsw-font-mono);font-size:11px;border:1px solid var(--dsw-alias-border-l2);border-radius:4px;padding:0 4px;color:var(--dsw-alias-label-tertiary);background:var(--dsw-alias-bg-layer-1)}
+.dsh-flash-mail-root .search-field{position:relative;display:flex;align-items:center;flex:1;min-width:0}
+.dsh-flash-mail-root .search-field input::placeholder{color:transparent}
+.dsh-flash-mail-root .search-field input:focus::placeholder{color:var(--dsw-alias-label-tertiary)}
+.dsh-flash-mail-root .search-hint{position:absolute;inset-inline-start:0;top:50%;transform:translateY(-50%);display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:1.2;color:var(--dsw-alias-label-tertiary);pointer-events:none;white-space:nowrap}
+.dsh-flash-mail-root .search-field input:focus + .search-hint{display:none}
+.dsh-flash-mail-root .search-hint kbd{line-height:16px}
 .dsh-flash-mail-root .search-clear{width:20px;height:20px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;border-radius:4px;color:var(--dsw-alias-label-tertiary)}
 .dsh-flash-mail-root .search-clear:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}
 .dsh-flash-mail-root .search-clear svg{width:12px;height:12px}

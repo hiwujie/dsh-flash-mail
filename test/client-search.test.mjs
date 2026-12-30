@@ -211,3 +211,26 @@ test('search input shows a clear button only while it has text', async () => {
   const lastList = calls.filter((call) => call.href.includes('/api/messages?')).at(-1);
   assert.equal(lastList.href.includes('q='), false);
 });
+
+test('empty search renders the slash keycap inside the placeholder hint', () => {
+  const calls = [];
+  const { plugin, dictionaries } = loadPlugin('zh', searchFetch(calls));
+  const { ui } = plugin.__test;
+  const dict = dictionaries['dsh-flash-mail'].zh;
+  const tree = plugin.__test.Topbar({ state: ui.getSnapshot() });
+  const hint = findNode(tree, (node) => node.props?.className === 'search-hint');
+  assert.ok(hint, 'empty search renders the inline hint overlay');
+  assert.equal(hint.props['aria-hidden'], 'true');
+  const kbd = findNode(hint, (node) => node.type === 'kbd');
+  assert.equal(kbd.children?.[0], '/');
+  assert.equal(kbd.props.title, dict['topbar.searchShortcut']);
+  assert.deepEqual(hint.children, [dict['topbar.searchHintBefore'], kbd, dict['topbar.searchHintAfter']]);
+  const input = findNode(tree, (node) => node.type === 'input' && node.props?.role === 'combobox');
+  assert.equal(input.props.placeholder, dict['topbar.search']);
+  assert.equal(findNode(tree, (node) => node.props?.className === 'search-clear'), null);
+
+  ui.set((snapshot) => ({ ...snapshot, searchText: 'wang' }));
+  const typed = plugin.__test.Topbar({ state: ui.getSnapshot() });
+  assert.equal(findNode(typed, (node) => node.props?.className === 'search-hint'), null);
+  assert.ok(findNode(typed, (node) => node.props?.className === 'search-clear'));
+});

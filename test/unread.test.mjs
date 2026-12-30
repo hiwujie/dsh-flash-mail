@@ -23,9 +23,11 @@ await config.saveAccount({
 });
 
 let statusCalls = 0;
+let statusHook = null;
 const fakeMail = {
   async status() {
     statusCalls += 1;
+    if (statusHook) return await statusHook();
     return { displayName: 'Inbox', unreadCount: 7, totalCount: 20 };
   },
   async markRead() {
@@ -126,5 +128,37 @@ test('unread cache freshness follows the configured unreadPollMinutes interval',
     Date.now = realNow;
     await call('POST', '/dsh-flash-mail/api/settings', { unreadPollMinutes: 5 });
     await call('GET', '/dsh-flash-mail/api/unread?refresh=1');
+  }
+});
+
+test('an unread read that was in flight during markRead does not cache the stale count', async () => {
+  statusCalls = 0;
+  let unread = 1;
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  let gated = true;
+  statusHook = async () => {
+    if (gated) {
+      gated = false;
+      await firstGate;
+    }
+    return { displayName: 'Inbox', unreadCount: unread, totalCount: 5 };
+  };
+  try {
+    // A badge poll starts while one message is unread and stalls inside STATUS.
+    const inFlight = call('GET', '/dsh-flash-mail/api/unread?refresh=1');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // The user reads that message before the poll returns.
+    unread = 0;
+    const read = await call('POST', '/dsh-flash-mail/api/read', { id: 'ews:msg', read: true });
+    assert.equal(read.statusCode, 200);
+    releaseFirst();
+    const payload = json((await inFlight).body);
+    assert.equal(payload.unreadCount, 0, 'the stale in-flight count is re-read after the read');
+    const cached = json((await call('GET', '/dsh-flash-mail/api/unread')).body);
+    assert.equal(cached.unreadCount, 0, 'the shared cache keeps the fresh count');
+    assert.ok(statusCalls >= 2, 'the stale STATUS result was discarded');
+  } finally {
+    statusHook = null;
   }
 });
